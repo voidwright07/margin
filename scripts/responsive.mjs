@@ -37,6 +37,17 @@ const CASES = [
   { name: 'open-account', path: 'news?synthetic=1', run: click('button[aria-controls="mg-account-menu"]') },
   { name: 'open-settings', path: 'news', run: click('button[aria-label="Settings"]') },
   { name: 'open-library', path: 'news', run: click('button[aria-label="Library"]') },
+  { name: 'open-links', path: 'item?id=50442736', run: click('[data-mg-links]') },
+  { name: 'open-inbox', path: 'news?synthetic=1', run: click('[data-mg-inbox]') },
+  {
+    name: 'open-palette',
+    path: 'news',
+    run: async (p) => {
+      await p.keyboard.down('Control');
+      await p.keyboard.press('KeyK');
+      await p.keyboard.up('Control');
+    },
+  },
   { name: 'open-help', path: 'news', run: (p) => p.keyboard.type('?') },
 ];
 
@@ -72,7 +83,7 @@ const audit = () => {
   const top = document.querySelector('.mg-top-inner');
   const overlaps = [];
   if (top) {
-    const items = [...top.querySelectorAll('.mg-brand, .mg-tab, .mg-search, .mg-account, .mg-top-tools > .mg-btn, .mg-icon-btn')]
+    const items = [...top.querySelectorAll('.mg-brand, .mg-tab, .mg-search, .mg-account, .mg-top-tools > .mg-btn, .mg-palette-btn, .mg-icon-btn')]
       .map((el) => ({ el, r: el.getBoundingClientRect() }))
       .filter(({ r }) => r.width > 0);
     for (let i = 0; i < items.length; i++)

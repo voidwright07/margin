@@ -39,6 +39,8 @@ const useViewer = (known: PageMeta['viewer']): Viewer | undefined => {
   return known === 'unknown' ? asked : known;
 };
 
+const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent);
+
 export function Header({ meta }: { meta: PageMeta }) {
   const [panel, setPanel] = usePanel();
   const toggle = (p: NonNullable<typeof panel>) => setPanel(panel === p ? null : p);
@@ -112,8 +114,18 @@ export function Header({ meta }: { meta: PageMeta }) {
           )}
           <button
             type="button"
+            class={`mg-palette-btn${panel === 'palette' ? ' is-on' : ''}`}
+            title={`Command palette (${IS_MAC ? '⌘K' : 'Ctrl+K'})`}
+            aria-label="Command palette"
+            aria-expanded={panel === 'palette'}
+            onClick={() => toggle('palette')}
+          >
+            <kbd>{IS_MAC ? '⌘K' : 'Ctrl K'}</kbd>
+          </button>
+          <button
+            type="button"
             class={`mg-icon-btn${panel === 'library' ? ' is-on' : ''}`}
-            title="Library: history, bookmarks, highlights (L)"
+            title="Library: history, bookmarks, highlights (l)"
             aria-label="Library"
             onClick={() => toggle('library')}
           >

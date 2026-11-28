@@ -233,6 +233,37 @@ html.mg-on body > center {
   opacity: 0.35;
   cursor: default;
 }
+.mg-palette-btn {
+  display: inline-flex;
+  align-items: center;
+  height: 30px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--mg-radius);
+  background: transparent;
+  cursor: pointer;
+}
+.mg-palette-btn kbd {
+  height: 22px;
+  padding: 0 6px;
+  border-bottom-width: 1px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 500;
+}
+.mg-palette-btn:hover,
+.mg-palette-btn.is-on {
+  background: var(--bg-hover);
+}
+.mg-palette-btn:hover kbd,
+.mg-palette-btn.is-on kbd {
+  color: var(--ink);
+}
+@media (max-width: 960px) {
+  .mg-palette-btn {
+    display: none;
+  }
+}
 .mg-popover {
   position: absolute;
   z-index: 60;
@@ -2938,6 +2969,13 @@ html.mg-raw .rank {
 
 /* The narrowest phones: your initial stands in for your name, so search keeps room to read. */
 @media (max-width: 480px) {
+  .mg-top-tools {
+    gap: 0;
+  }
+  .mg-icon-btn {
+    width: 30px;
+    height: 30px;
+  }
   .mg-account {
     gap: 4px;
     padding: 0 4px 0 6px;

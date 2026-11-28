@@ -194,7 +194,17 @@ export function LibraryDrawer() {
   const [panel, setPanel] = usePanel();
   if (panel !== 'library') return null;
   return (
-    <div class="mg-drawer" role="dialog" aria-label="Library">
+    <div
+      class="mg-drawer"
+      role="dialog"
+      aria-label="Library"
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          setPanel(null);
+        }
+      }}
+    >
       <div class="mg-drawer-head">
         <h2>Library</h2>
         <button type="button" class="mg-icon-btn" aria-label="Close library" onClick={() => setPanel(null)}>

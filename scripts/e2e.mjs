@@ -1326,6 +1326,44 @@ await check('rich composer toolbar formats text, previews HN markup, saves draft
   assert.equal(await page.$eval('.mg-root-composer textarea', (t) => t.value), 'hello *world*');
 });
 
+await check('hash jump auto-expands collapsed ancestors and focuses the target comment, and Escape closes Library search', async () => {
+  await resetStorage({}, {
+    history: {
+      '50442736': {
+        title: '.name Grandfathered',
+        url: 'https://neil.fraser.name/news/2026/11/10/',
+        lastVisit: Date.now() - 60_000,
+        commentCount: 78,
+        seen: [],
+        collapsed: [50443236],
+      },
+    },
+  });
+  // 50443236 is the first top-level comment; find its first child in the fixture (50443326 or next nested).
+  await open('item?id=50442736');
+  assert.ok(await page.$('[id="50443236"].is-collapsed'), 'top-level thread starts collapsed');
+  const childId = await page.evaluate(() => {
+    // Expand once via DOM click to discover a real nested child id, then reload with hash.
+    document.querySelector('[id="50443236"] [data-mg-collapse]').click();
+    return null;
+  });
+  await sleep(50);
+  const nestedId = await page.$eval('[id="50443236"] + .mg-c', (el) => el.id);
+  // Collapse again, then navigate to the #nestedId hash URL.
+  await page.click('[id="50443236"] [data-mg-collapse]');
+  await sleep(50);
+  await open(`item?id=50442736#${nestedId}`);
+  await sleep(100);
+  assert.ok(await page.$(`[id="${nestedId}"][data-mg-focused]`), 'nested hash target is uncollapsed and focused');
+
+  // Escape closes Library drawer even while focused in its search box.
+  await page.click('button[aria-label="Library"]');
+  await page.waitForSelector('.mg-drawer .mg-lib-search');
+  await page.type('.mg-drawer .mg-lib-search', 'name');
+  await page.keyboard.press('Escape');
+  assert.equal(await page.$('.mg-drawer'), null);
+});
+
 for (const [status, line] of results) console.log(`${status.padEnd(4)} ${line}`);
 const relevant = warnings.filter((w) => !w.includes('Failed to load resource'));
 if (relevant.length) console.log('page warnings:', relevant);

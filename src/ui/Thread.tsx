@@ -449,8 +449,8 @@ export function Thread({ comments, op, newIds, showStory, onPosted, itemId }: {
       const all = (e as CustomEvent<boolean>).detail;
       setCollapsed(all ? new Set(comments.filter((c) => c.depth === 0).map((c) => c.id)) : new Set());
     };
-    const onFocusComment = (e: Event) => {
-      const id = (e as CustomEvent<number>).detail;
+    const revealAndFocus = (id: number) => {
+      if (!comments.some((c) => c.id === id)) return;
       const toExpand = new Set([...ancestorIds(comments, id), id]);
       setCollapsedIds((prev) => {
         let changed = false;
@@ -464,13 +464,21 @@ export function Thread({ comments, op, newIds, showStory, onPosted, itemId }: {
       });
       requestAnimationFrame(() => focusComment(id));
     };
+    const onFocusComment = (e: Event) => revealAndFocus((e as CustomEvent<number>).detail);
+    const onHash = () => {
+      const m = /^#(\d+)$/.exec(location.hash);
+      if (m) revealAndFocus(Number(m[1]));
+    };
+    onHash();
     document.addEventListener(QUOTE_EVENT, onQuote);
     document.addEventListener('margin:collapse-all', onCollapseAll);
     document.addEventListener(FOCUS_COMMENT_EVENT, onFocusComment);
+    window.addEventListener('hashchange', onHash);
     return () => {
       document.removeEventListener(QUOTE_EVENT, onQuote);
       document.removeEventListener('margin:collapse-all', onCollapseAll);
       document.removeEventListener(FOCUS_COMMENT_EVENT, onFocusComment);
+      window.removeEventListener('hashchange', onHash);
     };
   }, [comments, onPosted, itemId]);
 
