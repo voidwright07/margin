@@ -7,20 +7,24 @@ import { update, useStore } from '../store/store';
 import { plural } from './common';
 import { IconChevronLeft, IconClose, IconKeyboard } from './icons';
 import { COMMANDS, handleKey, jumpNew, move } from './keyboard';
-import { usePanel } from './panels';
+import { getPanel, setPanel, usePanel } from './panels';
 import { QUOTE_EVENT, type QuoteDetail } from './Composer';
 import { toast } from './toast';
 
-/** Binds the shortcut table to the page while keyboard shortcuts are on. */
+/** Binds the shortcut table to the page while keyboard shortcuts are on; Cmd/Ctrl+K is always active. */
 export function KeyboardLayer() {
   const enabled = useStore((s) => s.settings.keyboard);
   useEffect(() => {
     const onNextNew = () => jumpNew(1);
-    document.addEventListener('margin:next-new', onNextNew);
-    if (!enabled) return () => document.removeEventListener('margin:next-new', onNextNew);
     const onKey = (e: KeyboardEvent) => {
-      if (handleKey(e)) e.preventDefault();
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setPanel(getPanel() === 'palette' ? null : 'palette');
+        return;
+      }
+      if (enabled && handleKey(e)) e.preventDefault();
     };
+    document.addEventListener('margin:next-new', onNextNew);
     document.addEventListener('keydown', onKey);
     return () => {
       document.removeEventListener('keydown', onKey);
@@ -45,6 +49,12 @@ export function HelpOverlay() {
           </button>
         </div>
         <dl class="mg-keys">
+          <div>
+            <dt>
+              <kbd>Ctrl/⌘+K</kbd>
+            </dt>
+            <dd>Open command palette</dd>
+          </div>
           {COMMANDS.map((c) => (
             <div>
               <dt>

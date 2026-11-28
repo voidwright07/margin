@@ -61,6 +61,39 @@ export const IconKeyboard = (p: P) =>
     p,
   );
 
+export const IconLink = (p: P) =>
+  svg(
+    <>
+      <path d="M10 13a5 5 0 0 0 7.1 0l2.8-2.8a5 5 0 0 0-7.1-7.1L11.2 4.7" />
+      <path d="M14 11a5 5 0 0 0-7.1 0l-2.8 2.8a5 5 0 0 0 7.1 7.1l1.6-1.6" />
+    </>,
+    p,
+  );
+export const IconCopy = (p: P) =>
+  svg(
+    <>
+      <rect x="9" y="9" width="11" height="11" rx="2" />
+      <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+    </>,
+    p,
+  );
+export const IconBell = (p: P) =>
+  svg(
+    <>
+      <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
+      <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+    </>,
+    p,
+  );
+export const IconRefresh = (p: P) =>
+  svg(
+    <>
+      <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+      <path d="M21 3v6h-6" />
+    </>,
+    p,
+  );
+
 /** The Margin mark: a page with a wide left margin rule. Original artwork, also used for the toolbar icon. */
 export const Logo = ({ size = 22 }: { size?: number }) => (
   <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true">

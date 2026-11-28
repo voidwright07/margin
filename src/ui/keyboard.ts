@@ -155,6 +155,7 @@ export const COMMANDS: Command[] = [
   { keys: ['/'], label: 'Search', run: focusSearch },
   { keys: ['g'], label: 'Back to top', run: () => window.scrollTo({ top: 0, behavior: 'smooth' }) },
   { keys: ['l'], label: 'Open the library', run: () => setPanel(getPanel() === 'library' ? null : 'library') },
+  { keys: ['L'], label: 'Links in this thread', run: () => void clickPage('[data-mg-links]') },
   { keys: ['?'], label: 'Show these shortcuts', run: () => setPanel(getPanel() === 'help' ? null : 'help') },
   { keys: ['Escape'], label: 'Close a panel', run: () => setPanel(null) },
 ];

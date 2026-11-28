@@ -1,8 +1,13 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { fetchReplyForm, HnError, postReply } from '../app/hn-client';
 import type { Href, Page, ReplyForm } from '../hn/types';
+import { clearDraft, loadDraft, saveDraft } from './drafts';
+import { RichTextField } from './RichEditor';
 
 type Source = { form: ReplyForm } | { replyHref: Href };
+
+const draftKeyFor = (source: Source): string =>
+  'form' in source ? `reply:${source.form.fields.parent ?? 'root'}` : `reply:${source.replyHref}`;
 
 /** A selection popup asks for a quote by dispatching this event on document. */
 export type QuoteDetail = { commentId: number | null; text: string };
@@ -29,9 +34,19 @@ export function Composer({ source, seed = '', quotesFor, onPosted, onCancel, sub
   submitLabel?: string;
   autoFocus?: boolean;
 }) {
-  const [draft, setDraft] = useState(seed);
+  const draftKey = draftKeyFor(source);
+  const [draft, setDraft] = useState(() => seed || loadDraft(draftKey));
+  const [draftSaved, setDraftSaved] = useState(() => !seed && Boolean(loadDraft(draftKey)));
   const [status, setStatus] = useState<{ phase: 'idle' } | { phase: 'posting' } | { phase: 'error'; message: string }>({ phase: 'idle' });
   const ref = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    const t = setTimeout(() => {
+      saveDraft(draftKey, draft);
+      setDraftSaved(Boolean(draft.trim()));
+    }, 300);
+    return () => clearTimeout(t);
+  }, [draftKey, draft]);
 
   useEffect(() => {
     if (!autoFocus || !ref.current) return;
@@ -58,6 +73,8 @@ export function Composer({ source, seed = '', quotesFor, onPosted, onCancel, sub
     try {
       const form = 'form' in source ? source.form : await fetchReplyForm(source.replyHref);
       const page = await postReply(form, draft);
+      clearDraft(draftKey);
+      setDraftSaved(false);
       setStatus({ phase: 'idle' });
       setDraft('');
       onPosted(page);
@@ -66,29 +83,34 @@ export function Composer({ source, seed = '', quotesFor, onPosted, onCancel, sub
     }
   };
 
+  const handleCancel = onCancel
+    ? () => {
+        clearDraft(draftKey);
+        onCancel();
+      }
+    : undefined;
+
   return (
     <form class="mg-composer" onSubmit={submit}>
-      <textarea
-        ref={ref}
-        class="mg-input mg-textarea"
-        rows={5}
+      <RichTextField
+        textareaRef={ref}
         value={draft}
         placeholder="Write a reply"
-        aria-label="Reply text"
-        onInput={(e) => setDraft((e.currentTarget as HTMLTextAreaElement).value)}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) void submit(e);
-          if (e.key === 'Escape' && onCancel) onCancel();
-        }}
+        ariaLabel="Reply text"
+        disabled={status.phase === 'posting'}
+        onChange={setDraft}
+        onSubmit={submit}
+        onCancel={handleCancel}
       />
       {status.phase === 'error' && <p class="mg-error">{status.message}</p>}
       <div class="mg-composer-bar">
         <a class="mg-composer-help" href="formatdoc" target="_blank" rel="noopener">
           Formatting help
         </a>
+        {draftSaved && <span class="mg-draft-note">Draft saved</span>}
         <span class="mg-spacer" />
-        {onCancel && (
-          <button type="button" class="mg-btn mg-btn-ghost" onClick={onCancel}>
+        {handleCancel && (
+          <button type="button" class="mg-btn mg-btn-ghost" onClick={handleCancel}>
             Cancel
           </button>
         )}

@@ -1,5 +1,5 @@
 import type { Comment, Story, UserProfile } from '../hn/types';
-import { capCollapsed, capHistory, type Bookmark, type HistoryEntry, type Highlight, type State } from './schema';
+import { capCollapsed, capHistory, capInboxSeen, INBOX_CAP, type Bookmark, type HistoryEntry, type Highlight, type InboxReply, type InboxState, type State } from './schema';
 
 /** Pure state transitions. The store applies them; tests call them directly. */
 
@@ -95,3 +95,33 @@ export const addHighlight = (s: State, h: Highlight): State =>
     : { ...s, highlights: [h, ...s.highlights] };
 
 export const removeHighlight = (s: State, id: string): State => ({ ...s, highlights: s.highlights.filter((h) => h.id !== id) });
+
+/**
+ * Merge freshly fetched replies to the viewer's comments. The first sync for an account seeds existing replies
+ * as already read so the badge starts quiet and only lights up for genuinely new replies going forward.
+ */
+export const syncInbox = (s: State, user: string, replies: readonly InboxReply[], now: number): State => {
+  const sameUser = s.inbox.user === user;
+  const seeded = sameUser && s.inbox.seeded;
+  const items = replies.slice(0, INBOX_CAP);
+  const seen = seeded ? capInboxSeen(s.inbox.seen) : capInboxSeen(items.map((r) => r.id));
+  return {
+    ...s,
+    inbox: { user, checkedAt: now, seeded: true, seen, items },
+  };
+};
+
+export const markRepliesRead = (s: State, ids: readonly number[]): State => {
+  if (ids.length === 0) return s;
+  const prev = new Set(s.inbox.seen);
+  if (ids.every((id) => prev.has(id))) return s;
+  return { ...s, inbox: { ...s.inbox, seen: capInboxSeen([...s.inbox.seen, ...ids]) } };
+};
+
+export const markAllRepliesRead = (s: State): State => markRepliesRead(s, s.inbox.items.map((i) => i.id));
+
+export const unreadReplies = (inbox: InboxState, viewer: string | null): InboxReply[] => {
+  if (!viewer || inbox.user !== viewer) return [];
+  const seen = new Set(inbox.seen);
+  return inbox.items.filter((i) => !seen.has(i.id));
+};

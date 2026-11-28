@@ -1,9 +1,10 @@
-import { parseReplyForm } from '../hn/item';
+import { parseComments } from '../hn/comments';
+import { parseDeleteForm, parseEditForm, parseReplyForm } from '../hn/item';
 import { parseMeta } from '../hn/meta';
 import { parsePage } from '../hn/registry';
 import { parseUserProfile } from '../hn/user';
 import { canonical, type FeedItems, type Outcome } from '../feed/feed';
-import type { Href, Page, PageMeta, ReplyForm, UserProfile } from '../hn/types';
+import type { Comment, DeleteForm, EditForm, Href, Page, PageMeta, ReplyForm, UserProfile } from '../hn/types';
 
 /**
  * Every network call the extension makes. All of them are same-origin requests to news.ycombinator.com
@@ -85,6 +86,56 @@ export const postReply = async (form: ReplyForm, text: string): Promise<Extract<
   return page;
 };
 
+/** Fetch HN's edit page for a comment to read its current raw text and hmac. */
+export const fetchEditForm = async (editHref: Href): Promise<EditForm> => {
+  const doc = await fetchHtml(editHref);
+  const form = parseEditForm(doc);
+  if (!form) throw new HnError(doc.body?.textContent?.trim().slice(0, 200) || 'This comment can no longer be edited.');
+  return form;
+};
+
+/** Submit a comment edit to HN and return the freshly rendered `.commtext` HTML. */
+export const postEdit = async (form: EditForm, text: string, commentId: number): Promise<string> => {
+  const body = new URLSearchParams({ ...form.fields, [form.textName]: text });
+  const res = await fetch(abs(form.action), {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body,
+  });
+  if (!res.ok) throw new HnError(`Hacker News answered ${res.status}.`);
+  const doc = new DOMParser().parseFromString(await res.text(), 'text/html');
+  const commtext = doc.getElementById(String(commentId))?.querySelector('.commtext') ?? doc.querySelector('table.fatitem .commtext');
+  if (!commtext) {
+    throw new HnError(doc.body?.textContent?.trim().slice(0, 200) || 'Hacker News did not accept the edit.');
+  }
+  return commtext.innerHTML.trim();
+};
+
+/** Fetch HN's delete-confirm page to obtain its hmac and hidden fields. */
+export const fetchDeleteForm = async (deleteHref: Href): Promise<DeleteForm> => {
+  const doc = await fetchHtml(deleteHref);
+  const form = parseDeleteForm(doc);
+  if (!form) throw new HnError(doc.body?.textContent?.trim().slice(0, 200) || 'This comment can no longer be deleted.');
+  return form;
+};
+
+/** Confirm comment deletion on HN. */
+export const postDelete = async (form: DeleteForm): Promise<void> => {
+  const body = new URLSearchParams({ ...form.fields, d: 'Yes' });
+  const res = await fetch(abs(form.action), {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body,
+  });
+  if (!res.ok) throw new HnError(`Hacker News answered ${res.status}.`);
+  const doc = new DOMParser().parseFromString(await res.text(), 'text/html');
+  if (!doc.querySelector('#hnmain') || parseDeleteForm(doc) !== null) {
+    throw new HnError(doc.body?.textContent?.trim().slice(0, 200) || 'Hacker News did not delete the comment.');
+  }
+};
+
 /**
  * HN's answer when it throttles a reader: sometimes a 503, sometimes a 200 holding only this sentence, outside
  * the page frame. Inside a framed page the sentence is just a comment quoting it.
@@ -130,4 +181,27 @@ export const fetchListPage = async <K extends ListKind>(kind: K, href: Href, sig
   }
   const html = await res.text();
   return readListPage(kind, res.status, new DOMParser().parseFromString(html, 'text/html'), new URL(res.url || url.href));
+};
+
+export type ThreadsOutcome =
+  | { ok: true; comments: Comment[] }
+  | { ok: false; rateLimited: boolean; message: string };
+
+/** Fetch the viewer's own threads page to check for replies. Polite: handles rate limits without throwing. */
+export const fetchUserThreads = async (user: string): Promise<ThreadsOutcome> => {
+  const url = abs(`threads?id=${encodeURIComponent(user)}`);
+  let res: Response;
+  try {
+    res = await fetch(url, { credentials: 'include' });
+  } catch {
+    return { ok: false, rateLimited: false, message: 'Could not reach Hacker News.' };
+  }
+  const doc = new DOMParser().parseFromString(await res.text(), 'text/html');
+  const throttled = !doc.querySelector('#hnmain') && RATE_LIMIT_TEXT.test(doc.body?.textContent ?? '');
+  if (res.status === 429 || res.status === 503 || throttled) {
+    return { ok: false, rateLimited: true, message: 'Hacker News asked us to slow down. Try again shortly.' };
+  }
+  if (!res.ok) return { ok: false, rateLimited: false, message: `Hacker News answered ${res.status}.` };
+  const page = parseComments(doc, new URL(res.url || url.href));
+  return { ok: true, comments: page.kind === 'comments' ? page.comments : [] };
 };

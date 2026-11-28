@@ -1,6 +1,8 @@
 import { Component, type ComponentChildren } from 'preact';
 import type { Page, SearchQuery } from '../hn/types';
+import { CommandPalette } from './CommandPalette';
 import { Header } from './Header';
+import { InboxDrawer } from './InboxDrawer';
 import { ItemView } from './ItemView';
 import { LibraryDrawer } from './Library';
 import { ControlPad, HelpOverlay, HoverCard, KeyboardLayer, SelectionPopup } from './Overlays';
@@ -82,6 +84,8 @@ export function App({ page, onError, extras }: { page: Page; onError: (e: unknow
       </main>
       <Footer />
       <LibraryDrawer />
+      <InboxDrawer page={page} />
+      <CommandPalette page={page} />
       <HelpOverlay />
       <HoverCard />
       <SelectionPopup />

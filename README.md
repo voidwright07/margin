@@ -30,12 +30,13 @@ Every feature is free. There is no account, no paid tier and no tracking. Margin
 **Comment threads**
 
 - Depth-coloured thread lines (rainbow, accent or mono). Hover a line to light up its branch, and click it to collapse that branch.
-- Quote blocks for `>` quotes, and code blocks that scroll instead of wrapping.
+- Quote blocks for `>` quotes, styled inline `` `code` `` spans, scrollable code blocks with one-click **Copy**, and clickable `[1]` footnote references.
+- **Links mentioned in this thread** (`Shift+L`): a slide-over digest of every outbound link in the thread, deduplicated with citation counts, category filters (Code, Papers, Archive, Wiki, HN, Video, OP), jump-to-comment (auto-expanding collapsed branches), and one-click Markdown export.
 - Deep replies stop indenting after six levels and show "replying to …". Hover the label to preview the parent comment.
 - Collapse from the line, the `[–]` button or the comment header. A collapsed comment shows a one-line preview and stays collapsed when you come back.
 - Badges for comments that are new since your last visit, and keys to jump between them.
 - An OP marker on comments by the story's author, plus "parent" and "root" links.
-- Inline replies, without leaving the page.
+- Inline replies, inline comment editing, and a delete confirmation modal—without leaving the thread. Every composer includes an HN formatting toolbar (`*italic*`, 2-space code block, `> quote`), a live HN-accurate **Preview** tab, and auto-saved drafts.
 
 **Your library**
 
@@ -46,7 +47,10 @@ Every feature is free. There is no account, no paid tier and no tracking. Margin
 
 **Tools**
 
+- **Command palette** (`Ctrl/⌘+K`): jump to any HN section, past date (`yesterday`, `YYYY-MM-DD`), `@user`, `site:domain` or item ID, search your local Library live, switch themes/views/settings, trigger thread actions, or search HN.
+- **Reply inbox** (bell icon when signed in): tracks direct replies to your comments with an unread badge, shows excerpts alongside your parent comment, supports quick inline replies from the drawer, and marks replies read automatically when you visit the thread.
 - Search from the top bar (press `/`). Search stories, comments, Ask HN, Show HN or jobs, sorted by popularity or date, over any time range, with matches marked. Results keep loading as you scroll, or page by page with infinite scroll off.
+- **Duplicate-URL pre-check** on `/submit`: checks `hn.algolia.com` as you paste a link and warns you if that URL was already submitted on HN before you hit submit.
 - Profile cards when you hover a username, with karma, account age and about text.
 - A selection menu on selected text: highlight, quote into your reply, copy, read aloud, or search HN.
 - Every account action: vote, unvote, downvote, hide, favorite, flag, edit and delete.
@@ -54,6 +58,7 @@ Every feature is free. There is no account, no paid tier and no tracking. Margin
 
 | Key | Action |
 |---|---|
+| `Ctrl/⌘+K` | Open command palette |
 | `j` / `k` | Next / previous story or comment |
 | `Shift+J` / `Shift+K` | Next / previous top-level thread |
 | `h` / `r` | Parent / root comment |
@@ -63,6 +68,7 @@ Every feature is free. There is no account, no paid tier and no tracking. Margin
 | `o` / `c` | Open the link / open the comments |
 | `u` / `b` | Upvote / bookmark |
 | `Shift+R` | Reply |
+| `Shift+L` | Links mentioned in this thread |
 | `/` | Search |
 | `l` / `g` | Open the library / back to top |
 | `?` | Show all shortcuts |
@@ -109,7 +115,7 @@ Then load the folder for your browser as described above.
 
 ## Privacy
 
-Margin stores everything in your browser's extension storage (`chrome.storage.local`). It has no server, no analytics and no remote code. It makes network requests to two places. Requests to `news.ycombinator.com` use your existing HN session, for the same actions HN's own links perform: votes, favorites, hides, flags, replies, and the profile shown in a hover card. When you search, your search words and filters go to `hn.algolia.com`, the search service HN itself links to, without cookies or any other data. Links you click go where they point, as they would without the extension.
+Margin stores everything in your browser's extension storage (`chrome.storage.local`) and saves in-progress reply drafts locally in `localStorage`. It has no server, no analytics and no remote code. It makes network requests to two places. Requests to `news.ycombinator.com` use your existing HN session, for the same actions HN's own links perform: votes, favorites, hides, flags, replies, inline edits and deletes, the profile shown in a hover card, and a polite periodic check of your own `threads?id=…` page for the reply inbox when signed in. When you search or check a URL on `/submit`, your search words, filters or submitted URL go to `hn.algolia.com`, the search service HN itself links to, without cookies or any other data. Links you click go where they point, as they would without the extension.
 
 The extension asks for one permission, `storage`, and access to `https://news.ycombinator.com/*`.
 
@@ -123,7 +129,7 @@ pnpm test          # parser fixtures and store tests (Vitest)
 pnpm check         # type check, then tests
 ```
 
-The parser tests load every page in `fixtures/` (real HN HTML captured logged out, plus three hand-written logged-in pages in `fixtures/synthetic/`) and assert the page kind and parsed values.
+The parser tests load every page in `fixtures/` (real HN HTML captured logged out, plus hand-written logged-in pages in `fixtures/synthetic/`) and assert the page kind and parsed values.
 
 Margin never uses WXT's dev server, because it opens a browser window. Build instead, then load the build.
 

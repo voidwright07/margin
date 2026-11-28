@@ -104,6 +104,21 @@ export type ReplyForm = {
   textName: 'text';
 };
 
+export type EditForm = {
+  action: Href;
+  /** Hidden inputs: id, hmac. */
+  fields: Record<string, string>;
+  textName: 'text';
+  /** Raw editable text from HN's textarea. */
+  text: string;
+};
+
+export type DeleteForm = {
+  action: Href;
+  /** Hidden inputs: id, goto, hmac. */
+  fields: Record<string, string>;
+};
+
 export type UserProfile = {
   id: string;
   /** Unix seconds, from td[timestamp]. */

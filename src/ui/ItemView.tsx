@@ -4,10 +4,15 @@ import { newCommentIds, recordVisit, storyBookmark } from '../store/ops';
 import type { Highlight } from '../store/schema';
 import { getState, update, useStore } from '../store/store';
 import { BookmarkButton, MoreLink, plural, UserLink } from './common';
+import { CommentEditor, DeleteCommentModal } from './CommentActions';
+import { enhanceCodeBlocks, enhanceCommentText } from './commentText';
 import { Composer } from './Composer';
 import { applyHighlights } from './highlight';
-import { IconUp } from './icons';
+import { IconLink, IconUp } from './icons';
+import { usePanel } from './panels';
 import { CommentView, Thread } from './Thread';
+import { extractThreadLinks } from './threadLinks';
+import { ThreadLinksDrawer } from './LinksDrawer';
 import { useStoryVote } from './StoryIndex';
 import { useHnToggle } from './useToggle';
 
@@ -18,7 +23,9 @@ function StoryText({ story, highlights, canQuote }: { story: Story; highlights: 
   useLayoutEffect(() => {
     const el = ref.current!;
     el.innerHTML = story.text ?? '';
+    enhanceCommentText(el);
     applyHighlights(el, highlights);
+    enhanceCodeBlocks(el);
   }, [story.text, highlights]);
   return <div ref={ref} class="mg-toptext mg-commtext" data-mg-text data-comment-id="" data-item-id={story.id} data-can-quote={String(canQuote)} />;
 }
@@ -104,8 +111,10 @@ function useVisit(root: Story | Comment, comments: Comment[]): ReadonlySet<numbe
   return newIds;
 }
 
-function ThreadToolbar({ count, newCount }: { count: number; newCount: number }) {
+function ThreadToolbar({ count, newCount, linksCount }: { count: number; newCount: number; linksCount: number }) {
   const [all, setAll] = useState(false);
+  const [panel, setPanel] = usePanel();
+  const linksOpen = panel === 'links';
   const jump = () => document.dispatchEvent(new CustomEvent('margin:next-new'));
   return (
     <div class="mg-thread-bar">
@@ -116,6 +125,20 @@ function ThreadToolbar({ count, newCount }: { count: number; newCount: number })
         </button>
       )}
       <span class="mg-spacer" />
+      {linksCount > 0 && (
+        <button
+          type="button"
+          class={`mg-btn mg-btn-ghost mg-links-btn${linksOpen ? ' is-on' : ''}`}
+          data-mg-links
+          aria-expanded={linksOpen}
+          title="Links mentioned in this thread (Shift+L)"
+          onClick={() => setPanel(linksOpen ? null : 'links')}
+        >
+          <IconLink size={14} />
+          <span>Links</span>
+          <span class="mg-links-btn-n">{linksCount}</span>
+        </button>
+      )}
       <button
         type="button"
         class="mg-btn mg-btn-ghost"
@@ -132,10 +155,23 @@ function ThreadToolbar({ count, newCount }: { count: number; newCount: number })
 
 export function ItemView({ page: initial }: { page: ItemPage }) {
   const [page, setPage] = useState(initial);
+  const [editingRoot, setEditingRoot] = useState(false);
+  const [deletingRoot, setDeletingRoot] = useState(false);
   const newTab = useStore((s) => s.settings.openLinksInNewTab);
   const { root, comments, form } = page;
   const newIds = useVisit(root, comments);
   const op = root.type === 'story' ? root.by : null;
+  const links = useMemo(
+    () =>
+      extractThreadLinks(comments, document, {
+        op,
+        storyUrl: root.type === 'story' ? root.url : null,
+        storyId: root.type === 'story' ? root.id : root.story?.id,
+        rootText: root.type === 'story' ? root.text : root.html,
+        rootAge: root.ageText,
+      }),
+    [comments, root, op],
+  );
   // HN shows reply forms to logged-out readers too, but posting needs an account; send them to log in instead.
   const canPost = form !== null && page.meta.viewer !== null && page.meta.viewer !== 'unknown';
   const allHighlights = useStore((s) => s.highlights);
@@ -156,11 +192,38 @@ export function ItemView({ page: initial }: { page: ItemPage }) {
           onToggle={() => {}}
           onCollapseAncestor={() => {}}
           onReply={null}
+          onEdit={root.actions.edit ? () => setEditingRoot((e) => !e) : null}
+          onDelete={root.actions.delete ? () => setDeletingRoot(true) : null}
           parent={null}
           root={null}
           highlights={rootHighlights}
+          editor={
+            editingRoot && root.actions.edit ? (
+              <CommentEditor
+                commentId={root.id}
+                editHref={root.actions.edit}
+                onSaved={(html) => {
+                  setPage((p) => (p.root.type === 'comment' ? { ...p, root: { ...p.root, html } } : p));
+                  setEditingRoot(false);
+                }}
+                onCancel={() => setEditingRoot(false)}
+              />
+            ) : null
+          }
           reply={null}
         />
+        {deletingRoot && root.actions.delete && (
+          <DeleteCommentModal
+            comment={root}
+            deleteHref={root.actions.delete}
+            onDeleted={() => {
+              setPage((p) => (p.root.type === 'comment' ? { ...p, root: { ...p.root, deleted: true, by: '', html: '', actions: {} } } : p));
+              setEditingRoot(false);
+              setDeletingRoot(false);
+            }}
+            onClose={() => setDeletingRoot(false)}
+          />
+        )}
       </div>
     ) : null;
 
@@ -182,8 +245,16 @@ export function ItemView({ page: initial }: { page: ItemPage }) {
           />
         </div>
       )}
-      {comments.length > 0 && <ThreadToolbar count={comments.length} newCount={newIds.size} />}
+      {comments.length > 0 && <ThreadToolbar count={comments.length} newCount={newIds.size} linksCount={links.length} />}
       <Thread comments={comments} op={op} newIds={newIds} showStory={false} onPosted={canPost ? setPage : null} itemId={root.type === 'story' ? root.id : (root.story?.id ?? root.id)} />
+      {links.length > 0 && (
+        <ThreadLinksDrawer
+          links={links}
+          storyTitle={root.type === 'story' ? root.title : (root.story?.title ?? null)}
+          storyId={root.type === 'story' ? root.id : (root.story?.id ?? root.id)}
+          newTab={newTab}
+        />
+      )}
       <MoreLink href={page.more} label="More comments" />
     </div>
   );

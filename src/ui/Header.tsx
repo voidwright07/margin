@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'preact/hooks';
 import { fetchViewer } from '../app/hn-client';
 import type { PageMeta, Section, Viewer } from '../hn/types';
-import { IconChevronDown, IconGear, IconLibrary, Logo } from './icons';
+import { unreadReplies } from '../store/ops';
+import { useStore } from '../store/store';
+import { IconBell, IconChevronDown, IconGear, IconLibrary, Logo } from './icons';
 import { SearchField } from './Search';
 import { SettingsPanel } from './SettingsPanel';
 import { usePanel } from './panels';
@@ -41,6 +43,8 @@ export function Header({ meta }: { meta: PageMeta }) {
   const [panel, setPanel] = usePanel();
   const toggle = (p: NonNullable<typeof panel>) => setPanel(panel === p ? null : p);
   const viewer = useViewer(meta.viewer);
+  const inbox = useStore((s) => s.inbox);
+  const unreadCount = unreadReplies(inbox, viewer?.name ?? null).length;
   const goto = encodeURIComponent(meta.url.pathname.slice(1) + meta.url.search);
   const inMore = MORE.find((t) => isIn(t, meta.section));
 
@@ -91,6 +95,20 @@ export function Header({ meta }: { meta: PageMeta }) {
             <AccountMenu viewer={viewer} meta={meta} open={panel === 'account'} onToggle={() => toggle('account')} />
           ) : (
             viewer === null && <a class="mg-btn mg-btn-ghost" href={`login?goto=${goto}`}>Log in</a>
+          )}
+          {viewer && (
+            <button
+              type="button"
+              class={`mg-icon-btn mg-bell${panel === 'inbox' ? ' is-on' : ''}`}
+              data-mg-inbox
+              title={unreadCount > 0 ? `Reply inbox (${unreadCount} unread)` : 'Reply inbox'}
+              aria-label={unreadCount > 0 ? `Reply inbox, ${unreadCount} unread` : 'Reply inbox'}
+              aria-expanded={panel === 'inbox'}
+              onClick={() => toggle('inbox')}
+            >
+              <IconBell size={17} />
+              {unreadCount > 0 && <span class="mg-bell-badge">{unreadCount > 9 ? '9+' : unreadCount}</span>}
+            </button>
           )}
           <button
             type="button"

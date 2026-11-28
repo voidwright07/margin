@@ -216,6 +216,93 @@ html[data-mg-lines='accent'] .mg-rail[data-level='4'] { --rail-fade: 28%; }
   display: none;
 }
 
+/* Inline `code` spans (backticks stay hidden in the DOM so highlights and copy still match). */
+.mg-icode-tick {
+  display: none;
+}
+.mg-commtext code.mg-icode {
+  padding: 0.1em 0.38em;
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  background: var(--code-bg);
+  color: var(--ink);
+  font: 0.87em/1.4 var(--mg-font-mono);
+  word-break: break-word;
+}
+
+/* Copyable <pre> code blocks. */
+.mg-pre-wrap {
+  position: relative;
+  margin: 0.65em 0 0;
+}
+.mg-pre-wrap > pre {
+  margin: 0;
+  padding-right: 64px;
+}
+.mg-pre-copy {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--rule);
+  border-radius: 5px;
+  background: var(--bg-elev);
+  color: var(--muted);
+  font: 500 11.5px/1 var(--mg-font-sans);
+  cursor: pointer;
+  user-select: none;
+  transition: opacity 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+}
+@media (hover: hover) {
+  .mg-pre-copy:not(.is-copied):not(:focus-visible) {
+    opacity: 0;
+  }
+  .mg-pre-wrap:hover .mg-pre-copy,
+  .mg-pre-wrap:focus-within .mg-pre-copy {
+    opacity: 1;
+  }
+}
+.mg-pre-copy:hover {
+  border-color: var(--rule-strong);
+  color: var(--ink);
+}
+.mg-pre-copy.is-copied {
+  border-color: transparent;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+/* Clickable [1] footnotes inside a comment. */
+.mg-commtext a.mg-fn-ref {
+  display: inline-block;
+  margin: 0 1px;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--accent-soft);
+  color: var(--accent-ink) !important;
+  font-size: 0.82em;
+  font-weight: 600;
+  line-height: 1.45;
+  text-decoration: none;
+  vertical-align: 0.1em;
+}
+.mg-commtext a.mg-fn-ref:hover {
+  filter: brightness(0.95);
+}
+@keyframes mg-fn-flash {
+  0% {
+    background: var(--accent-soft);
+  }
+  100% {
+    background: transparent;
+  }
+}
+.mg-commtext [data-mg-fn-def].is-fn-flash {
+  border-radius: 4px;
+  animation: mg-fn-flash 1.4s ease;
+}
+
 .mg-c-preview {
   flex: 1 1 0;
   min-width: 0;

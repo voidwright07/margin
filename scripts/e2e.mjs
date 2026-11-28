@@ -50,6 +50,12 @@ const { browser, page, resetStorage, readStorage, open, fixture, warnings } = aw
       await req.respond({ status: 200, contentType: 'text/html', body: replyResponse });
       return true;
     }
+    if ((key === 'xedit' || key === 'xdelete') && req.method() === 'POST') {
+      requests.push({ method: 'POST', key, body: req.postData() });
+      const override = overrides.get(`POST ${key}`);
+      await req.respond({ status: override?.status ?? 200, contentType: 'text/html; charset=utf-8', body: override?.body ?? '' });
+      return true;
+    }
     return false;
   },
 });
@@ -1086,6 +1092,238 @@ await check('search results stay text: no markup from the response reaches the p
   const tags = await page.$$eval('.mg-hits .mg-hit-text *, .mg-hits .mg-title *', (els) => [...new Set(els.map((e) => e.tagName))]);
   assert.deepEqual(tags.filter((t) => t !== 'MARK'), []);
   assert.ok((await page.$$eval('.mg-hit-text', (els) => els.map((e) => e.textContent).join(' '))).includes('<span>'), 'escaped markup shows literally');
+});
+
+await check('thread links drawer extracts links, filters, and jumps to collapsed comments with zero requests', async () => {
+  await resetStorage();
+  await open('item?id=50442736');
+  const count = Number(await page.$eval('[data-mg-links] .mg-links-btn-n', (el) => el.textContent));
+  assert.ok(count > 0, 'thread has extracted links');
+
+  // Shift+L opens the Links drawer without making network requests.
+  await page.keyboard.press('L');
+  await page.waitForSelector('.mg-links-drawer');
+  const cards = await page.$$eval('.mg-link-card', (els) => els.length);
+  assert.equal(cards, count);
+  assert.equal(requests.length, 0);
+  assert.equal(fetches.length, 0);
+
+  // Filter narrows the list.
+  const firstHost = await page.$eval('.mg-link-card .mg-link-title', (a) => new URL(a.href).hostname.replace(/^www\./, ''));
+  await page.type('.mg-links-drawer .mg-lib-search', firstHost);
+  const filtered = await page.$$eval('.mg-link-card', (els) => els.length);
+  assert.ok(filtered >= 1 && filtered <= count);
+
+  // Collapse all threads, then jump to a link's comment and confirm it auto-expands and focuses.
+  await page.keyboard.press('Escape');
+  assert.equal(await page.$('.mg-links-drawer'), null);
+  await page.click('.mg-thread-bar .mg-btn-ghost:last-of-type');
+  await page.click('[data-mg-links]');
+  await page.waitForSelector('.mg-links-drawer .mg-link-jump');
+  await page.click('.mg-links-drawer .mg-link-jump');
+  await sleep(100);
+  assert.equal(await page.$('.mg-links-drawer'), null);
+  assert.ok(await page.$('.mg-c[data-mg-focused]:not(.is-collapsed)'), 'target comment is expanded and focused');
+});
+
+await check('edit and delete-confirm pages keep HN forms instead of opening a bare item view', async () => {
+  await resetStorage();
+  overrides.set('edit?id=9102', { body: fixture('synthetic/edit-comment.html') });
+  overrides.set('delete-confirm?id=9102&goto=item%3Fid%3D9100%239102', { body: fixture('synthetic/delete-confirm.html') });
+
+  assert.equal(await open('edit?id=9102'), 'margin');
+  assert.ok(await page.$('.mg-kind-passthrough'), 'edit page uses passthrough layout');
+  assert.equal(
+    await page.$eval('.mg-adopted form[action="/xedit"] textarea[name="text"]', (t) => t.value),
+    "The viewer's own reply, still editable.",
+  );
+  assert.ok(await page.$('.mg-adopted form[action="/xedit"] input[type="submit"][value="update"]'));
+
+  assert.equal(await open('delete-confirm?id=9102&goto=item%3Fid%3D9100%239102'), 'margin');
+  assert.ok(await page.$('.mg-kind-passthrough'), 'delete-confirm page uses passthrough layout');
+  assert.ok(await page.$('.mg-adopted form[action="/xdelete"] input[type="submit"][value="Yes"]'));
+  assert.ok(await page.$('.mg-adopted form[action="/xdelete"] input[type="submit"][value="No"]'));
+});
+
+await check('inline comment edit updates in place and delete confirms in a modal', async () => {
+  await resetStorage();
+  const editHtml = fixture('synthetic/edit-comment.html').toString('utf8');
+  const updatedHtml = editHtml.replace("The viewer's own reply, still editable.", 'Edited right inside the thread.');
+  overrides.set('edit?id=9102', { body: editHtml });
+  overrides.set('POST xedit', { body: updatedHtml });
+  overrides.set('delete-confirm?id=9102&goto=item%3Fid%3D9100%239102', { body: fixture('synthetic/delete-confirm.html') });
+  overrides.set('POST xdelete', { body: fixture('synthetic/item-loggedin.html') });
+
+  await open('item?id=9100');
+  const startUrl = page.url();
+
+  // Inline edit opens inside the comment, loads raw text, posts /xedit, and updates in place.
+  await page.click('[id="9102"] [data-mg-edit]');
+  await page.waitForSelector('[id="9102"] .mg-editor textarea');
+  assert.equal(await page.$eval('[id="9102"] .mg-editor textarea', (t) => t.value), "The viewer's own reply, still editable.");
+  await page.$eval('[id="9102"] .mg-editor textarea', (t) => {
+    t.value = 'Edited right inside the thread.';
+    t.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await page.click('[id="9102"] .mg-editor button[type="submit"]');
+  await page.waitForSelector('[id="9102"] .mg-commtext');
+  assert.equal(page.url(), startUrl, 'never left the thread page');
+  assert.equal(await page.$eval('[id="9102"] .mg-commtext', (el) => el.textContent), 'Edited right inside the thread.');
+  assert.deepEqual(requests, [{ method: 'POST', key: 'xedit', body: 'id=9102&hmac=cafe02&text=Edited+right+inside+the+thread.' }]);
+
+  // Clicking delete opens a confirmation modal; Escape cancels without sending a request.
+  requests.length = 0;
+  await page.click('[id="9102"] [data-mg-delete]');
+  await page.waitForSelector('.mg-confirm-modal');
+  assert.ok((await page.$eval('.mg-confirm-preview', (el) => el.textContent)).includes('Edited right inside the thread.'));
+  await page.keyboard.press('Escape');
+  assert.equal(await page.$('.mg-confirm-modal'), null);
+  assert.equal(requests.length, 0);
+
+  // Confirming delete sends POST /xdelete with d=Yes and marks the parent comment [deleted] while keeping replies.
+  await page.click('[id="9102"] [data-mg-delete]');
+  await page.waitForSelector('.mg-confirm-modal [data-mg-confirm-delete]');
+  await page.click('.mg-confirm-modal [data-mg-confirm-delete]');
+  await page.waitForSelector('[id="9102"] .mg-c-deleted');
+  assert.equal(page.url(), startUrl, 'stayed on the thread page after deleting');
+  assert.equal(await page.$('.mg-confirm-modal'), null);
+  assert.ok(await page.$('[id="9103"]'), 'nested reply under deleted comment stays in place');
+  assert.deepEqual(requests, [{ method: 'POST', key: 'xdelete', body: 'id=9102&goto=item%3Fid%3D9100%239102&hmac=cafe03&d=Yes' }]);
+});
+
+await check('command palette opens with Ctrl+K, switches themes, searches history, and triggers thread links', async () => {
+  await resetStorage();
+  await open('item?id=50442736');
+  assert.equal(await page.$('.mg-palette'), null, 'palette is not mounted on load');
+
+  // Open via Ctrl+K, type "dark", hit Enter to switch theme.
+  await page.keyboard.down('Control');
+  await page.keyboard.press('KeyK');
+  await page.keyboard.up('Control');
+  await page.waitForSelector('.mg-palette-input');
+  await page.keyboard.type('theme dark');
+  await page.keyboard.press('Enter');
+  assert.equal(await page.$('.mg-palette'), null);
+  assert.equal(await page.$eval('html', (h) => h.dataset.mgTheme), 'dark');
+
+  // Reopen palette, filter for "links", and launch the Links drawer.
+  await page.keyboard.down('Control');
+  await page.keyboard.press('KeyK');
+  await page.keyboard.up('Control');
+  await page.waitForSelector('.mg-palette-input');
+  await page.keyboard.type('links mentioned');
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('.mg-links-drawer');
+  await page.keyboard.press('Escape');
+  assert.equal(await page.$('.mg-links-drawer'), null);
+});
+
+await check('reply inbox bell shows unread count, opens drawer, and marks replies read', async () => {
+  await resetStorage({}, {
+    inbox: {
+      user: 'margintest',
+      checkedAt: Date.now(),
+      seeded: true,
+      seen: [8801],
+      items: [
+        {
+          id: 8802,
+          by: 'alice',
+          time: '2026-11-10T12:00:00Z',
+          ageText: '5 minutes ago',
+          excerpt: 'Totally agree with your benchmark results!',
+          parentId: 9102,
+          parentExcerpt: "The viewer's own reply, still editable.",
+          storyId: 9100,
+          storyTitle: 'A synthetic thread',
+          href: 'item?id=9100#8802',
+          replyHref: 'reply?id=8802',
+        },
+        {
+          id: 8801,
+          by: 'bob',
+          time: '2026-11-10T10:00:00Z',
+          ageText: '2 hours ago',
+          excerpt: 'Already read reply.',
+          parentId: 9102,
+          parentExcerpt: 'Earlier comment.',
+          storyId: 9100,
+          storyTitle: 'A synthetic thread',
+          href: 'item?id=9100#8801',
+          replyHref: null,
+        },
+      ],
+    },
+  });
+
+  await open('item?id=9100');
+  assert.equal(await page.$eval('[data-mg-inbox] .mg-bell-badge', (el) => el.textContent), '1');
+
+  await page.click('[data-mg-inbox]');
+  await page.waitForSelector('.mg-inbox-drawer');
+  assert.equal(await page.$$eval('.mg-inbox-card', (els) => els.length), 2);
+  assert.equal(await page.$$eval('.mg-inbox-card.is-unread', (els) => els.length), 1);
+
+  // Mark all read clears the badge and updates storage.
+  await page.click('.mg-inbox-drawer .mg-links-copy');
+  await sleep(100);
+  assert.equal(await page.$('[data-mg-inbox] .mg-bell-badge'), null);
+  assert.equal(await page.$$eval('.mg-inbox-card.is-unread', (els) => els.length), 0);
+  const stored = await readStorage();
+  assert.ok(stored.inbox.seen.includes(8802));
+
+  await page.keyboard.press('Escape');
+  assert.equal(await page.$('.mg-inbox-drawer'), null);
+});
+
+await check('submit page checks Algolia for duplicate URLs before submitting', async () => {
+  await resetStorage();
+  overrides.set('submit', {
+    body: `<html op="submit"><body><center><table id="hnmain"><tr><td bgcolor="#ff6600"><span class="pagetop"><a href="news">Hacker News</a></span></td></tr><tr style="height:10px"/><tr><td><form method="post" action="/r"><input type="hidden" name="fnid" value="abc"><table><tr><td>title</td><td><input type="text" name="title" size="50"></td></tr><tr><td>url</td><td><input type="url" name="url" size="50"></td></tr><tr><td></td><td><input type="submit" value="submit"></td></tr></table></form></td></tr></table></center></body></html>`,
+  });
+
+  await open('submit');
+  assert.equal(await page.$('.mg-dup-check'), null, 'no check before typing a URL');
+
+  // Typing a URL (even with tracking params and without www.) that matches a hit in stories-rust-bydate shows the duplicate warning.
+  const rustUrl = 'https://scylladb.com/2026/08/31/async-ffi-framework-for-rust-c-interop?utm_source=test';
+  await page.type('input[name="url"]', rustUrl);
+  await page.waitForSelector('.mg-dup-check.is-warn .mg-dup-title');
+  assert.equal(await page.$eval('.mg-dup-check .mg-dup-title', (a) => a.textContent), 'Async FFI Framework for Rust <-> C# Interop');
+  assert.ok(algolia.some((u) => u.pathname.endsWith('/search_by_date') && u.searchParams.get('restrictSearchableAttributes') === 'url'));
+
+  // Typing an unknown URL shows the clear state.
+  await page.$eval('input[name="url"]', (el) => {
+    el.value = 'https://unique.example.org/brand-new-article';
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await page.waitForSelector('.mg-dup-check.is-clear');
+});
+
+await check('rich composer toolbar formats text, previews HN markup, saves drafts, and comments get code copy buttons', async () => {
+  await resetStorage();
+  await open('item?id=9200');
+  // item-deep fixture has a <pre><code> block on comment 9203.
+  assert.ok(await page.$('[id="9203"] .mg-pre-wrap .mg-pre-copy'), 'code block gets a Copy button');
+
+  await open('item?id=9100');
+  await page.click('.mg-root-composer textarea');
+  await page.type('.mg-root-composer textarea', 'hello world');
+  // Select "world" and click Italic button.
+  await page.$eval('.mg-root-composer textarea', (t) => t.setSelectionRange(6, 11));
+  await page.click('.mg-root-composer .mg-fmt-btn[aria-label="Italic"]');
+  await sleep(50);
+  assert.equal(await page.$eval('.mg-root-composer textarea', (t) => t.value), 'hello *world*');
+
+  // Switch to Preview tab and check rendered <i>world</i>.
+  await page.click('.mg-root-composer [role="tab"]:last-child');
+  await page.waitForSelector('.mg-root-composer .mg-preview i');
+  assert.equal(await page.$eval('.mg-root-composer .mg-preview i', (i) => i.textContent), 'world');
+
+  // Wait for debounced draft save, reload, and verify draft is restored automatically.
+  await sleep(400);
+  await open('item?id=9100');
+  assert.equal(await page.$eval('.mg-root-composer textarea', (t) => t.value), 'hello *world*');
 });
 
 for (const [status, line] of results) console.log(`${status.padEnd(4)} ${line}`);

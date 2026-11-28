@@ -6,6 +6,7 @@ import { useStore } from '../store/store';
 import { Adopt } from './Adopt';
 import { BookmarkButton, PageHead, plural, profileTabFor, ProfileTabs } from './common';
 import { FeedTail, PageMark } from './Feed';
+import { SubmitDuplicateCheck } from './SubmitCheck';
 import { Thread } from './Thread';
 import { useListFeed } from './useFeed';
 
@@ -125,6 +126,7 @@ export function Passthrough({ page }: { page: Extract<Page, { kind: 'passthrough
     <div class="mg-passthrough">
       {page.meta.notice && <p class="mg-notice">{page.meta.notice}</p>}
       <Adopt class="mg-adopted" nodes={passthroughNodes} />
+      <SubmitDuplicateCheck />
     </div>
   );
 }

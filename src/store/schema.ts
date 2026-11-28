@@ -51,6 +51,33 @@ export type Bookmark =
 
 export type Highlight = { id: string; itemId: number; commentId: number | null; text: string; createdAt: number };
 
+export type InboxReply = {
+  id: number;
+  by: string;
+  time: string;
+  ageText: string;
+  excerpt: string;
+  /** The viewer's own comment this replies to. */
+  parentId: number;
+  parentExcerpt: string;
+  storyId: number | null;
+  storyTitle: string | null;
+  /** Link to jump straight to the reply in context. */
+  href: string;
+  /** Direct reply?id=... href when HN provided one. */
+  replyHref: string | null;
+};
+
+export type InboxState = {
+  user: string | null;
+  checkedAt: number;
+  seeded: boolean;
+  /** Reply ids already read/seen, oldest first, capped at INBOX_SEEN_CAP. */
+  seen: number[];
+  /** Most recent direct replies to the viewer's comments, newest first. */
+  items: InboxReply[];
+};
+
 export const SCHEMA_VERSION = 1;
 
 export type State = {
@@ -59,9 +86,10 @@ export type State = {
   history: Record<string, HistoryEntry>;
   bookmarks: Bookmark[];
   highlights: Highlight[];
+  inbox: InboxState;
 };
 
-export const STATE_KEYS = ['version', 'settings', 'history', 'bookmarks', 'highlights'] as const;
+export const STATE_KEYS = ['version', 'settings', 'history', 'bookmarks', 'highlights', 'inbox'] as const;
 
 export const RANGES = {
   fontSize: { min: 13, max: 22, step: 1 },
@@ -87,6 +115,16 @@ export const DEFAULT_SETTINGS: Settings = {
 
 export const HISTORY_CAP = 2000;
 export const COLLAPSED_CAP = 200;
+export const INBOX_CAP = 50;
+export const INBOX_SEEN_CAP = 500;
+
+export const defaultInbox = (): InboxState => ({
+  user: null,
+  checkedAt: 0,
+  seeded: false,
+  seen: [],
+  items: [],
+});
 
 export const defaultState = (): State => ({
   version: SCHEMA_VERSION,
@@ -94,6 +132,7 @@ export const defaultState = (): State => ({
   history: {},
   bookmarks: [],
   highlights: [],
+  inbox: defaultInbox(),
 });
 
 // ---- boundary validation -------------------------------------------------------------------------------
@@ -189,6 +228,36 @@ const parseHighlight = (v: unknown): Highlight | null =>
     ? { id: v.id, itemId: v.itemId, commentId: numOrNull(v.commentId), text: v.text, createdAt: v.createdAt }
     : null;
 
+export const capInboxSeen = (ids: readonly number[]): number[] => [...new Set(ids)].slice(-INBOX_SEEN_CAP);
+
+const parseInboxReply = (v: unknown): InboxReply | null =>
+  isObj(v) && isNum(v.id) && isStr(v.by) && isStr(v.href) && isNum(v.parentId)
+    ? {
+        id: v.id,
+        by: v.by,
+        time: isStr(v.time) ? v.time : '',
+        ageText: isStr(v.ageText) ? v.ageText : '',
+        excerpt: isStr(v.excerpt) ? v.excerpt : '',
+        parentId: v.parentId,
+        parentExcerpt: isStr(v.parentExcerpt) ? v.parentExcerpt : '',
+        storyId: numOrNull(v.storyId),
+        storyTitle: strOrNull(v.storyTitle),
+        href: v.href,
+        replyHref: strOrNull(v.replyHref),
+      }
+    : null;
+
+const parseInbox = (raw: unknown): InboxState => {
+  if (!isObj(raw)) return defaultInbox();
+  return {
+    user: strOrNull(raw.user),
+    checkedAt: isNum(raw.checkedAt) ? raw.checkedAt : 0,
+    seeded: bool(raw.seeded, false),
+    seen: capInboxSeen(Array.isArray(raw.seen) ? raw.seen.filter(isNum) : []),
+    items: list(raw.items, parseInboxReply).slice(0, INBOX_CAP),
+  };
+};
+
 const list = <T>(raw: unknown, parse: (v: unknown) => T | null): T[] =>
   Array.isArray(raw) ? raw.map(parse).filter((x): x is T => x !== null) : [];
 
@@ -214,6 +283,7 @@ export const parseState = (raw: unknown): State => {
     history: parseHistory(r.history),
     bookmarks: list(r.bookmarks, parseBookmark),
     highlights: list(r.highlights, parseHighlight),
+    inbox: parseInbox(r.inbox),
   };
 };
 

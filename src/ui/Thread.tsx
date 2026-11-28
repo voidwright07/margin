@@ -1,10 +1,11 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
-import type { Comment, Page } from '../hn/types';
+import type { Comment, Href, Page } from '../hn/types';
 import { commentBookmark, saveCollapsed } from '../store/ops';
 import type { Highlight } from '../store/schema';
 import { getState, update, useStore } from '../store/store';
+import { CommentEditor, DeleteCommentModal } from './CommentActions';
 import { BookmarkButton, UserLink } from './common';
-import { collapsedPreview, markQuotes } from './commentText';
+import { collapsedPreview, enhanceCodeBlocks, enhanceCommentText } from './commentText';
 import { Composer, QUOTE_EVENT, quoteText, type QuoteDetail } from './Composer';
 import { applyHighlights } from './highlight';
 import { IconChevronDown, IconDown, IconUp } from './icons';
@@ -109,8 +110,9 @@ export function CommentBody({ comment, highlights, itemId, canQuote }: { comment
   useLayoutEffect(() => {
     const el = ref.current!;
     el.innerHTML = comment.html;
-    markQuotes(el);
+    enhanceCommentText(el);
     applyHighlights(el, highlights);
+    enhanceCodeBlocks(el);
   }, [comment.html, highlights]);
   return <div ref={ref} class="mg-commtext" data-mg-text data-comment-id={comment.id} data-item-id={itemId} data-can-quote={String(canQuote)} />;
 }
@@ -166,7 +168,7 @@ function ParentText({ html }: { html: string }) {
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     ref.current!.innerHTML = html;
-    markQuotes(ref.current!);
+    enhanceCommentText(ref.current!);
   }, [html]);
   return <div ref={ref} class="mg-commtext mg-parentpop-text" />;
 }
@@ -216,7 +218,7 @@ const jumpTo = (id: number) => (e: MouseEvent) => {
   focusComment(id);
 };
 
-export function CommentView({ row, op, isNew, showStory, onToggle, onCollapseAncestor, onReply, highlights, reply, itemId, canQuote, parent, root }: {
+export function CommentView({ row, op, isNew, showStory, onToggle, onCollapseAncestor, onReply, onEdit, onDelete, highlights, reply, editor, itemId, canQuote, parent, root }: {
   row: Row;
   itemId: number;
   canQuote: boolean;
@@ -226,8 +228,11 @@ export function CommentView({ row, op, isNew, showStory, onToggle, onCollapseAnc
   onToggle: () => void;
   onCollapseAncestor: (id: number) => void;
   onReply: (() => void) | null;
+  onEdit?: (() => void) | null;
+  onDelete?: (() => void) | null;
   highlights: Highlight[];
   reply: preact.ComponentChildren;
+  editor?: preact.ComponentChildren;
   /** Parent and root of this comment in the rendered thread, or null when they are not on the page. */
   parent: Comment | null;
   root: Comment | null;
@@ -236,11 +241,12 @@ export function CommentView({ row, op, isNew, showStory, onToggle, onCollapseAnc
   const story = c.story;
   const isOp = op !== null && c.by === op;
   const replying = reply !== null;
+  const editing = editor != null;
   const preview = useMemo(() => (collapsed && !c.deleted ? collapsedPreview(c.html, document) : ''), [collapsed, c.deleted, c.html]);
   return (
     <article
       id={String(c.id)}
-      class={`mg-c${c.depth === 0 ? ' is-top' : ''}${collapsed ? ' is-collapsed' : ''}${isNew ? ' is-new' : ''}${c.dead ? ' is-dead' : ''}${isOp ? ' is-op' : ''}${replying ? ' is-replying' : ''}`}
+      class={`mg-c${c.depth === 0 ? ' is-top' : ''}${collapsed ? ' is-collapsed' : ''}${isNew ? ' is-new' : ''}${c.dead ? ' is-dead' : ''}${isOp ? ' is-op' : ''}${replying || editing ? ' is-replying' : ''}`}
       data-mg-nav
       data-id={c.id}
       data-depth={c.depth}
@@ -316,8 +322,18 @@ export function CommentView({ row, op, isNew, showStory, onToggle, onCollapseAnc
                 </a>
               )}
               <FaveFlag comment={c} />
-              {c.actions.edit && <a class="mg-act" href={c.actions.edit}>edit</a>}
-              {c.actions.delete && <a class="mg-act" href={c.actions.delete}>delete</a>}
+              {onEdit && (
+                <button type="button" class="mg-act" data-mg-edit onClick={onEdit}>
+                  edit
+                </button>
+              )}
+              {!onEdit && c.actions.edit && <a class="mg-act" href={c.actions.edit}>edit</a>}
+              {onDelete && (
+                <button type="button" class="mg-act" data-mg-delete onClick={onDelete}>
+                  delete
+                </button>
+              )}
+              {!onDelete && c.actions.delete && <a class="mg-act" href={c.actions.delete}>delete</a>}
               <BookmarkButton label="comment" make={() => commentBookmark(c, story, Date.now())} />
             </span>
           )}
@@ -341,7 +357,7 @@ export function CommentView({ row, op, isNew, showStory, onToggle, onCollapseAnc
         </div>
         {!collapsed && (
           <div class="mg-c-body">
-            {!c.deleted && <CommentBody comment={c} highlights={highlights} itemId={itemId} canQuote={canQuote} />}
+            {editing ? editor : !c.deleted && <CommentBody comment={c} highlights={highlights} itemId={itemId} canQuote={canQuote} />}
             {reply}
           </div>
         )}
@@ -349,6 +365,19 @@ export function CommentView({ row, op, isNew, showStory, onToggle, onCollapseAnc
     </article>
   );
 }
+
+export const FOCUS_COMMENT_EVENT = 'margin:focus-comment';
+
+/** Ancestor ids of `targetId` in the flat depth-ordered comment array (nearest ancestor last). */
+export const ancestorIds = (comments: readonly Comment[], targetId: number): number[] => {
+  const stack: number[] = [];
+  for (const c of comments) {
+    stack.length = c.depth;
+    if (c.id === targetId) return [...stack];
+    stack[c.depth] = c.id;
+  }
+  return [];
+};
 
 const NO_HIGHLIGHTS: Highlight[] = [];
 
@@ -365,15 +394,33 @@ export function Thread({ comments, op, newIds, showStory, onPosted, itemId }: {
   const [collapsed, setCollapsedIds] = useState<ReadonlySet<number>>(() => new Set(itemId === null ? [] : (getState().history[String(itemId)]?.collapsed ?? [])));
   // The open reply box and the text it starts with; the box keeps what is typed after that.
   const [reply, setReply] = useState<{ id: number; seed: string } | null>(null);
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [deleting, setDeleting] = useState<{ comment: Comment; href: Href } | null>(null);
+  const [editedHtml, setEditedHtml] = useState<Record<number, string>>({});
+  const [deletedIds, setDeletedIds] = useState<ReadonlySet<number>>(() => new Set());
   const allHighlights = useStore((s) => s.highlights);
-  const sizes = useMemo(() => subtreeSizes(comments), [comments]);
+  const rawSizes = useMemo(() => subtreeSizes(comments), [comments]);
+  const liveComments = useMemo(() => {
+    const out: Comment[] = [];
+    comments.forEach((c, i) => {
+      if (deletedIds.has(c.id)) {
+        // Keep a [deleted] placeholder when replies exist below, or drop a leaf comment completely, matching HN.
+        if (rawSizes[i]! > 1) out.push({ ...c, deleted: true, by: '', html: '', actions: {} });
+        return;
+      }
+      const html = editedHtml[c.id];
+      out.push(html !== undefined ? { ...c, html } : c);
+    });
+    return out;
+  }, [comments, rawSizes, deletedIds, editedHtml]);
+  const sizes = useMemo(() => subtreeSizes(liveComments), [liveComments]);
   const highlightsByComment = useMemo(() => {
     const m = new Map<number, Highlight[]>();
     for (const h of allHighlights) if (h.commentId !== null) m.set(h.commentId, [...(m.get(h.commentId) ?? []), h]);
     return m;
   }, [allHighlights]);
-  const rows = visibleRows(comments, sizes, collapsed);
-  const at = (i: number | null) => (i === null ? null : comments[i]!);
+  const rows = visibleRows(liveComments, sizes, collapsed);
+  const at = (i: number | null) => (i === null ? null : liveComments[i]!);
 
   const setCollapsed = (next: ReadonlySet<number>) => {
     setCollapsedIds(next);
@@ -402,21 +449,40 @@ export function Thread({ comments, op, newIds, showStory, onPosted, itemId }: {
       const all = (e as CustomEvent<boolean>).detail;
       setCollapsed(all ? new Set(comments.filter((c) => c.depth === 0).map((c) => c.id)) : new Set());
     };
+    const onFocusComment = (e: Event) => {
+      const id = (e as CustomEvent<number>).detail;
+      const toExpand = new Set([...ancestorIds(comments, id), id]);
+      setCollapsedIds((prev) => {
+        let changed = false;
+        const next = new Set(prev);
+        for (const anc of toExpand) {
+          if (next.delete(anc)) changed = true;
+        }
+        if (!changed) return prev;
+        if (itemId !== null) void update((s) => saveCollapsed(s, itemId, [...next]));
+        return next;
+      });
+      requestAnimationFrame(() => focusComment(id));
+    };
     document.addEventListener(QUOTE_EVENT, onQuote);
     document.addEventListener('margin:collapse-all', onCollapseAll);
+    document.addEventListener(FOCUS_COMMENT_EVENT, onFocusComment);
     return () => {
       document.removeEventListener(QUOTE_EVENT, onQuote);
       document.removeEventListener('margin:collapse-all', onCollapseAll);
+      document.removeEventListener(FOCUS_COMMENT_EVENT, onFocusComment);
     };
   }, [comments, onPosted, itemId]);
 
-  if (comments.length === 0) return null;
+  if (liveComments.length === 0) return null;
 
   return (
     <div class="mg-thread">
       {rows.map((row) => {
         const c = row.comment;
         const canInline = onPosted !== null && c.actions.reply !== undefined;
+        const editHref = c.actions.edit;
+        const deleteHref = c.actions.delete;
         return (
           <CommentView
             key={c.id}
@@ -429,9 +495,24 @@ export function Thread({ comments, op, newIds, showStory, onPosted, itemId }: {
             onToggle={() => toggle(c.id)}
             onCollapseAncestor={collapseAncestor}
             onReply={canInline ? () => setReply(reply?.id === c.id ? null : { id: c.id, seed: '' }) : null}
+            onEdit={editHref ? () => setEditingId(editingId === c.id ? null : c.id) : null}
+            onDelete={deleteHref ? () => setDeleting({ comment: c, href: deleteHref }) : null}
             highlights={highlightsByComment.get(c.id) ?? NO_HIGHLIGHTS}
-            parent={at(navTarget(comments, row.index, 'parent'))}
-            root={at(navTarget(comments, row.index, 'root'))}
+            parent={at(navTarget(liveComments, row.index, 'parent'))}
+            root={at(navTarget(liveComments, row.index, 'root'))}
+            editor={
+              editingId === c.id && editHref ? (
+                <CommentEditor
+                  commentId={c.id}
+                  editHref={editHref}
+                  onSaved={(html) => {
+                    setEditedHtml((prev) => ({ ...prev, [c.id]: html }));
+                    setEditingId(null);
+                  }}
+                  onCancel={() => setEditingId(null)}
+                />
+              ) : null
+            }
             reply={
               reply?.id === c.id && onPosted && c.actions.reply ? (
                 <Composer
@@ -450,6 +531,20 @@ export function Thread({ comments, op, newIds, showStory, onPosted, itemId }: {
           />
         );
       })}
+      {deleting && (
+        <DeleteCommentModal
+          comment={deleting.comment}
+          deleteHref={deleting.href}
+          onDeleted={() => {
+            const id = deleting.comment.id;
+            setDeletedIds((prev) => new Set([...prev, id]));
+            setEditingId((cur) => (cur === id ? null : cur));
+            setReply((cur) => (cur?.id === id ? null : cur));
+            setDeleting(null);
+          }}
+          onClose={() => setDeleting(null)}
+        />
+      )}
     </div>
   );
 }

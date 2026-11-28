@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseHTML } from 'linkedom';
 import { describe, expect, it } from 'vitest';
+import { parseDeleteForm, parseEditForm } from '../src/hn/item';
 import { parsePage } from '../src/hn/registry';
 import type { Comment, Page, PageKind, Story } from '../src/hn/types';
 
@@ -279,7 +280,45 @@ const CASES: Case[] = [
       expect(as(page, 'user').user).toEqual({ id: 'margintest', created: 1600000000, createdText: 'September 13, 2020', karma: 1234, about: 'I build quiet tools.', editable: true });
     },
   },
+  {
+    file: 'synthetic/edit-comment.html', path: 'edit?id=9102', kind: 'passthrough',
+    check: (page) => {
+      expect(page.meta.viewer).toMatchObject({ name: 'margintest' });
+    },
+  },
+  {
+    file: 'synthetic/delete-confirm.html', path: 'delete-confirm?id=9102&goto=item%3Fid%3D9100%239102', kind: 'passthrough',
+    check: (page) => {
+      expect(page.meta.viewer).toMatchObject({ name: 'margintest' });
+    },
+  },
 ];
+
+describe('edit and delete-confirm pages route to passthrough even without op attribute', () => {
+  it('detects /xedit and /xdelete forms alongside table.fatitem', () => {
+    const edit = parseHTML('<html><body><table class="fatitem"><tr class="athing" id="1"><td class="default"></td></tr></table><form action="/xedit" method="post"><textarea name="text"></textarea></form></body></html>');
+    expect(parsePage(edit.document as unknown as Document, new URL('edit?id=1', HN)).kind).toBe('passthrough');
+
+    const del = parseHTML('<html><body><table class="fatitem"><tr class="athing submission" id="2"></tr></table><form action="/xdelete" method="post"><input type="submit" name="d" value="Yes"></form></body></html>');
+    expect(parsePage(del.document as unknown as Document, new URL('delete-confirm?id=2', HN)).kind).toBe('passthrough');
+  });
+
+  it('parses hidden fields and raw text from HN edit and delete-confirm fixtures', () => {
+    const editDoc = parseHTML(readFileSync(join(FIXTURES, 'synthetic/edit-comment.html'), 'utf8')).document as unknown as Document;
+    expect(parseEditForm(editDoc)).toEqual({
+      action: '/xedit',
+      fields: { id: '9102', hmac: 'cafe02' },
+      textName: 'text',
+      text: "The viewer's own reply, still editable.",
+    });
+
+    const delDoc = parseHTML(readFileSync(join(FIXTURES, 'synthetic/delete-confirm.html'), 'utf8')).document as unknown as Document;
+    expect(parseDeleteForm(delDoc)).toEqual({
+      action: '/xdelete',
+      fields: { id: '9102', goto: 'item?id=9100#9102', hmac: 'cafe03' },
+    });
+  });
+});
 
 describe('every fixture routes to its kind and parses real values', () => {
   it.each(CASES)('$file -> $kind', ({ file, path, kind, check }) => {
