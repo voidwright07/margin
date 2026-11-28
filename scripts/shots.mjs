@@ -138,6 +138,67 @@ SCENES.push(
   { name: 'feed-threads-light', path: 'threads?id=dang', run: divider },
   { name: 'feed-search-dark', path: 'search?q=rust', scheme: 'dark', run: divider },
   { name: 'news-badges-light', path: 'news', history: { '50442736': { title: '.name Grandfathered', url: '', lastVisit: 1, commentCount: 70, seen: [] }, '50441707': { title: 'x', url: '', lastVisit: 1, commentCount: 140, seen: [] } } },
+  { name: 'v03-links-dark', path: 'item?id=50442736', scheme: 'dark', scrollTo: '.mg-thread-bar', run: (p) => p.click('[data-mg-links]') },
+  {
+    name: 'v03-palette-light',
+    path: 'item?id=50442736',
+    run: async (p) => {
+      await p.keyboard.down('Control');
+      await p.keyboard.press('KeyK');
+      await p.keyboard.up('Control');
+    },
+  },
+  {
+    name: 'v03-inbox-dark',
+    path: 'item?id=9100',
+    scheme: 'dark',
+    extra: {
+      inbox: {
+        user: 'margintest',
+        checkedAt: Date.now() - 120_000,
+        seeded: true,
+        seen: [8801],
+        items: [
+          {
+            id: 8802,
+            by: 'alice',
+            time: '2026-11-10T12:00:00Z',
+            ageText: '5 minutes ago',
+            excerpt: 'Great breakdown — switching to WAL mode cut our p99 read latency in half.',
+            parentId: 9102,
+            parentExcerpt: "The viewer's own reply, still editable.",
+            storyId: 9100,
+            storyTitle: 'A synthetic thread',
+            href: 'item?id=9100#8802',
+            replyHref: 'reply?id=8802',
+          },
+          {
+            id: 8801,
+            by: 'bob',
+            time: '2026-11-10T10:00:00Z',
+            ageText: '2 hours ago',
+            excerpt: 'Have you benchmarked this on NVMe vs network-attached storage?',
+            parentId: 9102,
+            parentExcerpt: "The viewer's own reply, still editable.",
+            storyId: 9100,
+            storyTitle: 'A synthetic thread',
+            href: 'item?id=9100#8801',
+            replyHref: 'reply?id=8801',
+          },
+        ],
+      },
+    },
+    run: (p) => p.click('[data-mg-inbox]'),
+  },
+  {
+    name: 'v03-composer-light',
+    path: 'item?id=9100',
+    run: async (p) => {
+      await p.click('[id="9101"] [data-mg-reply]');
+      await p.waitForSelector('[id="9101"] .mg-composer textarea');
+      await p.type('[id="9101"] .mg-composer textarea', '> Top-level comment\n\nGreat point — *especially* for local-first tools:\n\n  const latency = measure();\n');
+    },
+  },
 );
 
 // A scene can hold Algolia's answer (to show loading) or fail it (to show the error states).
@@ -166,7 +227,7 @@ for (const scene of SCENES.filter((s) => s.name.includes(FILTER))) {
     const ids = (await import('node:fs')).readFileSync(join(ROOT, 'fixtures', 'item.html'), 'utf8').match(/<tr class="athing comtr" id="(\d+)"/g).map((m) => Number(m.match(/\d+/)[0]));
     history = { '50442736': { ...scene.history['50442736'], seen: ids.slice(0, -scene.seenAllBut) } };
   }
-  await resetStorage({ ...(scene.settings ?? {}) }, history ? { history } : {});
+  await resetStorage({ ...(scene.settings ?? {}) }, { ...(scene.extra ?? {}), ...(history ? { history } : {}) });
   await page.setViewport(scene.viewport ?? DESKTOP);
   await page.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: scene.scheme ?? 'light' }]);
   algolia = scene.algolia ?? null;

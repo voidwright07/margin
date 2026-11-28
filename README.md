@@ -16,6 +16,10 @@ Every feature is free. There is no account, no paid tier and no tracking. Margin
 | Search without leaving the redesign | Table view, with the columns you choose |
 | ![Settings panel](docs/screenshots/settings-light.png) | ![Past front page with the date picker, in the dark theme](docs/screenshots/past-day-dark.png) |
 | Themes, fonts, sizes and layout | Any past front page, with a date picker |
+| ![Links mentioned in this thread drawer](docs/screenshots/links-dark.png) | ![Command palette opened with Ctrl+K](docs/screenshots/palette-light.png) |
+| Deduplicated digest of every link mentioned in a thread | Command palette (`Ctrl/⌘+K`) for instant navigation and actions |
+| ![Reply inbox drawer in the dark theme](docs/screenshots/inbox-dark.png) | ![Inline rich composer with formatting toolbar](docs/screenshots/composer-light.png) |
+| Reply inbox with unread badge and quick inline replies | Rich composer with HN formatting toolbar and live preview |
 
 ## Features
 
@@ -140,8 +144,6 @@ pnpm build         # .output/chrome-mv3 and .output/firefox-mv3
 pnpm zip           # store zips in .output/, plus a sources zip for Firefox review
 pnpm icons         # regenerate public/icon/*.png from scripts/icons.mjs
 ```
-
-Before you publish to addons.mozilla.org, replace the placeholder Gecko id in `wxt.config.ts`.
 
 ## Headless checks
 

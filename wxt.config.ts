@@ -15,7 +15,7 @@ export default defineConfig({
       });
     },
   },
-  zip: { excludeSources: ['todo.md', '.cache/**', 'fixtures/**'] },
+  zip: { excludeSources: ['.cache/**', 'fixtures/**'] },
   manifest: ({ browser }) => ({
     name: 'Margin for Hacker News',
     description: 'A calm, readable redesign of every Hacker News page. Free, local, no tracking.',
@@ -25,7 +25,7 @@ export default defineConfig({
       ? {
           browser_specific_settings: {
             gecko: {
-              id: 'margin-for-hn@margin.local',
+              id: 'margin-for-hn@voidwright07.github.io',
               strict_min_version: '115.0',
               // Firefox asks every new extension to declare data collection; Margin collects nothing.
               data_collection_permissions: { required: ['none'] },
