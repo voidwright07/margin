@@ -14,7 +14,6 @@ import { HiringBoard } from './HiringBoard';
 import { IconBriefcase, IconLink, IconUp } from './icons';
 import { usePanel } from './panels';
 import { CommentView, FOCUS_COMMENT_EVENT, Thread } from './Thread';
-import { ThreadRadar } from './ThreadRadar';
 import { extractThreadLinks } from './threadLinks';
 import { ThreadLinksDrawer } from './LinksDrawer';
 import { useStoryVote } from './StoryIndex';
@@ -373,12 +372,6 @@ export function ItemView({ page: initial }: { page: ItemPage }) {
             showStory={false}
             onPosted={canPost ? setPage : null}
             itemId={root.type === 'story' ? root.id : (root.story?.id ?? root.id)}
-          />
-          <ThreadRadar
-            comments={comments}
-            itemId={root.type === 'story' ? root.id : (root.story?.id ?? root.id)}
-            op={op}
-            newIds={newIds}
           />
           <MoreLink href={page.more} label="More comments" />
         </>
