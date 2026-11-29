@@ -14,7 +14,13 @@ import { HiringBoard } from './HiringBoard';
 import { IconBriefcase, IconLink, IconUp } from './icons';
 import { usePanel } from './panels';
 import { CommentView, FOCUS_COMMENT_EVENT, Thread } from './Thread';
-import { ThreadRadar } from './ThreadRadar';
+import {
+  applyThreadFilter,
+  stepFilterMatch,
+  threadFilterCounts,
+  type ThreadFilter,
+  type ThreadFilterCounts,
+} from './threadFilters';
 import { extractThreadLinks } from './threadLinks';
 import { ThreadLinksDrawer } from './LinksDrawer';
 import { useStoryVote } from './StoryIndex';
@@ -191,12 +197,97 @@ function ThreadToolbar({
   );
 }
 
+const FILTER_META: ReadonlyArray<{ id: Exclude<ThreadFilter, 'all'>; label: string; dot: string }> = [
+  { id: 'op', label: 'OP', dot: 'op' },
+  { id: 'new', label: 'New', dot: 'new' },
+  { id: 'code', label: 'Code & links', dot: 'code' },
+  { id: 'saved', label: 'Saved', dot: 'saved' },
+];
+
+function ThreadFilterBar({
+  filter,
+  counts,
+  jumpPos,
+  onFilter,
+  onStep,
+}: {
+  filter: ThreadFilter;
+  counts: ThreadFilterCounts;
+  jumpPos: { pos: number; total: number } | null;
+  onFilter: (f: ThreadFilter) => void;
+  onStep: (dir: 1 | -1) => void;
+}) {
+  const available = FILTER_META.filter((m) => counts[m.id] > 0);
+  if (available.length === 0) return null;
+  const activeMeta = FILTER_META.find((m) => m.id === filter);
+
+  return (
+    <div class="mg-tfilter" data-mg-thread-filters role="region" aria-label="Filter thread comments">
+      <div class="mg-tfilter-pills" role="group" aria-label="Comment filters">
+        <button
+          type="button"
+          class={`mg-tfilter-pill${filter === 'all' ? ' is-on' : ''}`}
+          aria-pressed={filter === 'all'}
+          onClick={() => onFilter('all')}
+        >
+          All
+        </button>
+        {available.map((m) => {
+          const on = filter === m.id;
+          return (
+            <button
+              key={m.id}
+              type="button"
+              class={`mg-tfilter-pill${on ? ' is-on' : ''}`}
+              aria-pressed={on}
+              data-mg-filter={m.id}
+              onClick={() => onFilter(on ? 'all' : m.id)}
+            >
+              <i class={`mg-tfilter-dot mg-tfilter-dot-${m.dot}`} aria-hidden="true" />
+              <span>{m.label}</span>
+              <span class="mg-tfilter-n">{counts[m.id]}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {activeMeta && (
+        <div class="mg-tfilter-jump">
+          <button
+            type="button"
+            class="mg-tfilter-step"
+            title={`Previous ${activeMeta.label} comment`}
+            aria-label={`Previous ${activeMeta.label} comment`}
+            onClick={() => onStep(-1)}
+          >
+            ↑ {activeMeta.label}
+          </button>
+          {jumpPos && <span class="mg-tfilter-pos">{jumpPos.pos}/{jumpPos.total}</span>}
+          <button
+            type="button"
+            class="mg-tfilter-step"
+            title={`Next ${activeMeta.label} comment`}
+            aria-label={`Next ${activeMeta.label} comment`}
+            onClick={() => onStep(1)}
+          >
+            ↓ {activeMeta.label}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function ItemView({ page: initial }: { page: ItemPage }) {
   const [page, setPage] = useState(initial);
   const [editingRoot, setEditingRoot] = useState(false);
   const [deletingRoot, setDeletingRoot] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [threadFilter, setThreadFilter] = useState<ThreadFilter>('all');
+  const [jumpId, setJumpId] = useState<number | null>(null);
+  const [jumpPos, setJumpPos] = useState<{ pos: number; total: number } | null>(null);
   const newTab = useStore((s) => s.settings.openLinksInNewTab);
+  const bookmarks = useStore((s) => s.bookmarks);
   const { root, comments, form } = page;
   const hiringKind = useMemo(() => (root.type === 'story' ? detectHiringThread(root) : null), [root]);
   const [jobMode, setJobMode] = useState(
@@ -209,24 +300,66 @@ export function ItemView({ page: initial }: { page: ItemPage }) {
   );
   const newIds = useVisit(root, comments);
   const op = root.type === 'story' ? root.by : null;
+  const allHighlights = useStore((s) => s.highlights);
+  const storyItemId = root.type === 'story' ? root.id : (root.story?.id ?? root.id);
+
+  const filterCtx = useMemo(() => {
+    const savedIds = new Set(bookmarks.filter((b) => b.type === 'comment').map((b) => b.id as number));
+    const highlightedIds = new Set(
+      allHighlights
+        .filter((h) => h.itemId === storyItemId && h.commentId !== null)
+        .map((h) => h.commentId as number),
+    );
+    return { op, newIds, savedIds, highlightedIds };
+  }, [bookmarks, allHighlights, storyItemId, op, newIds]);
+
+  const filterCounts = useMemo(() => threadFilterCounts(comments, filterCtx), [comments, filterCtx]);
+  const filteredThread = useMemo(
+    () => applyThreadFilter(comments, threadFilter, filterCtx),
+    [comments, threadFilter, filterCtx],
+  );
+  const matchedSet = useMemo(
+    () => (threadFilter === 'all' ? null : new Set(filteredThread.matchedIds)),
+    [threadFilter, filteredThread.matchedIds],
+  );
 
   useEffect(() => {
-    if (!hiringKind) return;
-    const onToggle = () => setJobMode((m) => !m);
+    if (threadFilter !== 'all' && filterCounts[threadFilter] === 0) setThreadFilter('all');
+    setJumpId(null);
+    setJumpPos(null);
+  }, [threadFilter, filterCounts]);
+
+  const stepFilter = (dir: 1 | -1) => {
+    const hit = stepFilterMatch(filteredThread.matchedIds, jumpId, dir);
+    if (!hit) return;
+    setJumpId(hit.id);
+    setJumpPos({ pos: hit.pos, total: hit.total });
+    document.dispatchEvent(new CustomEvent<number>(FOCUS_COMMENT_EVENT, { detail: hit.id }));
+  };
+
+  useEffect(() => {
     const onFocusComment = (e: Event) => {
       const id = (e as CustomEvent<number>).detail;
-      if (jobMode && typeof id === 'number') {
+      if (typeof id !== 'number') return;
+      if (jobMode) {
         pendingJump.current = id;
         setJobMode(false);
+        return;
+      }
+      if (threadFilter !== 'all' && !filteredThread.comments.some((c) => c.id === id)) {
+        pendingJump.current = id;
+        setThreadFilter('all');
       }
     };
-    document.addEventListener('margin:toggle-job-board', onToggle);
     document.addEventListener(FOCUS_COMMENT_EVENT, onFocusComment);
+    if (!hiringKind) return () => document.removeEventListener(FOCUS_COMMENT_EVENT, onFocusComment);
+    const onToggle = () => setJobMode((m) => !m);
+    document.addEventListener('margin:toggle-job-board', onToggle);
     return () => {
       document.removeEventListener('margin:toggle-job-board', onToggle);
       document.removeEventListener(FOCUS_COMMENT_EVENT, onFocusComment);
     };
-  }, [hiringKind, jobMode]);
+  }, [hiringKind, jobMode, threadFilter, filteredThread.comments]);
 
   useEffect(() => {
     if (jobMode || pendingJump.current === null) return;
@@ -235,7 +368,7 @@ export function ItemView({ page: initial }: { page: ItemPage }) {
     requestAnimationFrame(() => {
       document.dispatchEvent(new CustomEvent<number>(FOCUS_COMMENT_EVENT, { detail: id }));
     });
-  }, [jobMode]);
+  }, [jobMode, threadFilter]);
 
   const jumpToThread = (commentId: number) => {
     pendingJump.current = commentId;
@@ -270,7 +403,6 @@ export function ItemView({ page: initial }: { page: ItemPage }) {
   );
   // HN shows reply forms to logged-out readers too, but posting needs an account; send them to log in instead.
   const canPost = form !== null && page.meta.viewer !== null && page.meta.viewer !== 'unknown';
-  const allHighlights = useStore((s) => s.highlights);
   const rootHighlights = useMemo(() => allHighlights.filter((h) => h.commentId === root.id), [allHighlights, root.id]);
   // Quotes from the story text (no comment id) or from the root comment go in the top box.
   const quotesForRoot = useMemo(() => (id: number | null) => id === null || id === root.id, [root.id]);
@@ -366,19 +498,23 @@ export function ItemView({ page: initial }: { page: ItemPage }) {
         />
       ) : (
         <>
+          {comments.length > 0 && (
+            <ThreadFilterBar
+              filter={threadFilter}
+              counts={filterCounts}
+              jumpPos={jumpPos}
+              onFilter={setThreadFilter}
+              onStep={stepFilter}
+            />
+          )}
           <Thread
-            comments={comments}
+            comments={filteredThread.comments}
             op={op}
             newIds={newIds}
             showStory={false}
             onPosted={canPost ? setPage : null}
-            itemId={root.type === 'story' ? root.id : (root.story?.id ?? root.id)}
-          />
-          <ThreadRadar
-            comments={comments}
-            itemId={root.type === 'story' ? root.id : (root.story?.id ?? root.id)}
-            op={op}
-            newIds={newIds}
+            itemId={storyItemId}
+            matchedIds={matchedSet}
           />
           <MoreLink href={page.more} label="More comments" />
         </>

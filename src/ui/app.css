@@ -3646,7 +3646,7 @@ html.mg-raw .rank {
   }
 }
 
-/* ---------- Thread Radar Minimap ---------- */
+/* ---------- Thread Filters & Quick-Jump ---------- */
 
 @keyframes mg-focus-pulse {
   0% {
@@ -3667,175 +3667,106 @@ html.mg-raw .rank {
   animation: mg-focus-pulse 1.05s var(--mg-ease);
 }
 
-.mg-radar {
-  position: fixed;
-  right: 16px;
-  top: 50%;
-  transform: translateY(-50%);
-  z-index: 25;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 5px;
-  border: 1px solid var(--rule);
-  border-radius: 14px;
-  background: color-mix(in srgb, var(--bg-elev) 88%, transparent);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.08);
-  transition: border-color 0.18s var(--mg-ease), box-shadow 0.18s var(--mg-ease);
+.mg-c.is-context {
+  opacity: 0.56;
+  transition: opacity 0.16s var(--mg-ease);
 }
-.mg-radar:hover,
-.mg-radar.is-scrubbing {
-  border-color: var(--rule-strong);
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.14);
-}
-.mg-radar-legend {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  padding-bottom: 7px;
-  border-bottom: 1px solid var(--rule);
-  width: 100%;
-}
-.mg-radar-dot {
-  width: 10px;
-  height: 10px;
-  padding: 0;
-  border: 1.5px solid transparent;
-  border-radius: 50%;
-  cursor: pointer;
-  transition: transform 0.16s var(--mg-ease), box-shadow 0.16s var(--mg-ease), opacity 0.16s;
-}
-.mg-radar-dot:hover {
-  transform: scale(1.28);
-}
-.mg-radar-dot.is-on {
-  transform: scale(1.22);
-  border-color: var(--bg);
-  box-shadow: 0 0 0 2px var(--ink);
-}
-.mg-radar-dot-op {
-  background: var(--accent);
-}
-.mg-radar-dot-new {
-  background: var(--hue-3, #23998b);
-}
-.mg-radar-dot-signal {
-  background: var(--hue-2, #c98a12);
-}
-.mg-radar-dot-saved {
-  background: var(--hue-6, #7d5cc7);
+.mg-c.is-context:hover {
+  opacity: 0.94;
 }
 
-.mg-radar-stage {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-.mg-radar-canvas {
-  display: block;
-  cursor: ns-resize;
-  touch-action: none;
-  border-radius: 6px;
-}
-
-.mg-radar-tip {
-  position: absolute;
-  right: calc(100% + 14px);
-  width: 276px;
-  padding: 9px 12px;
-  border: 1px solid var(--rule-strong);
-  border-radius: var(--mg-radius);
-  background: var(--bg-elev);
-  box-shadow: var(--shadow);
-  pointer-events: none;
-  z-index: 30;
-}
-.mg-radar-tip-head {
+.mg-tfilter {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 5px;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 6px 0 12px;
   margin-bottom: 4px;
-  font: 12px/1.2 var(--mg-font-sans);
+  border-bottom: 1px solid var(--rule);
 }
-.mg-radar-tip-head strong {
-  color: var(--ink);
-  font-weight: 600;
-}
-.mg-radar-tip-age {
-  margin-left: auto;
-  color: var(--faint);
-  font-size: 11px;
-}
-.mg-radar-tag {
-  padding: 1px 5px;
-  border-radius: 999px;
-  font: 600 10px/1.3 var(--mg-font-sans);
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
-}
-.mg-radar-tag-new {
-  background: color-mix(in srgb, var(--hue-3, #23998b) 16%, var(--bg));
-  color: var(--hue-3, #23998b);
-}
-.mg-radar-tag-saved {
-  background: color-mix(in srgb, var(--hue-6, #7d5cc7) 16%, var(--bg));
-  color: var(--hue-6, #7d5cc7);
-}
-.mg-radar-tag-sig {
-  background: color-mix(in srgb, var(--hue-2, #c98a12) 16%, var(--bg));
-  color: var(--hue-2, #c98a12);
-}
-.mg-radar-tip-body {
-  margin: 0;
-  color: var(--muted);
-  font: 12.5px/1.45 var(--mg-font-sans);
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  overflow-wrap: anywhere;
-}
-
-.mg-radar-nav {
+.mg-tfilter-pills {
   display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 2px;
-  padding-top: 6px;
-  border-top: 1px solid var(--rule);
-  width: 100%;
+  gap: 6px;
 }
-.mg-radar-step {
-  width: 100%;
-  padding: 3px 4px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--muted);
-  font: 600 10px/1.2 var(--mg-font-sans);
-  white-space: nowrap;
+.mg-tfilter-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 27px;
+  padding: 0 10px;
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  background: var(--bg-soft);
+  color: var(--ink-2);
+  font: 500 12px/1 var(--mg-font-sans);
   cursor: pointer;
-  transition: background-color 0.14s, color 0.14s;
+  transition: background-color 0.14s var(--mg-ease), border-color 0.14s var(--mg-ease), color 0.14s var(--mg-ease);
 }
-.mg-radar-step:hover {
+.mg-tfilter-pill:hover {
+  border-color: var(--rule-strong);
   background: var(--bg-hover);
   color: var(--ink);
 }
-.mg-radar-pos {
+.mg-tfilter-pill.is-on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+.mg-tfilter-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.mg-tfilter-dot-op {
+  background: var(--accent);
+}
+.mg-tfilter-dot-new {
+  background: var(--hue-3, #23998b);
+}
+.mg-tfilter-dot-code {
+  background: var(--hue-2, #c98a12);
+}
+.mg-tfilter-dot-saved {
+  background: var(--hue-6, #7d5cc7);
+}
+.mg-tfilter-n {
   color: var(--faint);
-  font: 500 9.5px/1 var(--mg-font-mono);
+  font-size: 11px;
   font-variant-numeric: tabular-nums;
 }
+.mg-tfilter-pill.is-on .mg-tfilter-n {
+  color: var(--accent-ink);
+  opacity: 0.85;
+}
 
-@media (max-width: 1160px) {
-  .mg-radar {
-    display: none;
-  }
+.mg-tfilter-jump {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.mg-tfilter-step {
+  height: 26px;
+  padding: 0 9px;
+  border: 1px solid var(--rule);
+  border-radius: var(--mg-radius-sm);
+  background: var(--bg-soft);
+  color: var(--ink-2);
+  font: 500 12px/1 var(--mg-font-sans);
+  cursor: pointer;
+  transition: border-color 0.14s, background-color 0.14s, color 0.14s;
+}
+.mg-tfilter-step:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+.mg-tfilter-pos {
+  padding: 0 4px;
+  color: var(--muted);
+  font: 500 11.5px/1 var(--mg-font-mono);
+  font-variant-numeric: tabular-nums;
 }

@@ -218,7 +218,7 @@ const jumpTo = (id: number) => (e: MouseEvent) => {
   focusComment(id);
 };
 
-export function CommentView({ row, op, isNew, showStory, onToggle, onCollapseAncestor, onReply, onEdit, onDelete, highlights, reply, editor, itemId, canQuote, parent, root }: {
+export function CommentView({ row, op, isNew, showStory, onToggle, onCollapseAncestor, onReply, onEdit, onDelete, highlights, reply, editor, itemId, canQuote, parent, root, dimmed }: {
   row: Row;
   itemId: number;
   canQuote: boolean;
@@ -236,6 +236,8 @@ export function CommentView({ row, op, isNew, showStory, onToggle, onCollapseAnc
   /** Parent and root of this comment in the rendered thread, or null when they are not on the page. */
   parent: Comment | null;
   root: Comment | null;
+  /** True when a thread filter keeps this ancestor only for parent context. */
+  dimmed?: boolean;
 }) {
   const { comment: c, ancestors, size, collapsed } = row;
   const story = c.story;
@@ -246,7 +248,7 @@ export function CommentView({ row, op, isNew, showStory, onToggle, onCollapseAnc
   return (
     <article
       id={String(c.id)}
-      class={`mg-c${c.depth === 0 ? ' is-top' : ''}${collapsed ? ' is-collapsed' : ''}${isNew ? ' is-new' : ''}${c.dead ? ' is-dead' : ''}${isOp ? ' is-op' : ''}${replying || editing ? ' is-replying' : ''}`}
+      class={`mg-c${c.depth === 0 ? ' is-top' : ''}${collapsed ? ' is-collapsed' : ''}${isNew ? ' is-new' : ''}${c.dead ? ' is-dead' : ''}${isOp ? ' is-op' : ''}${replying || editing ? ' is-replying' : ''}${dimmed ? ' is-context' : ''}`}
       data-mg-nav
       data-id={c.id}
       data-depth={c.depth}
@@ -381,7 +383,7 @@ export const ancestorIds = (comments: readonly Comment[], targetId: number): num
 
 const NO_HIGHLIGHTS: Highlight[] = [];
 
-export function Thread({ comments, op, newIds, showStory, onPosted, itemId }: {
+export function Thread({ comments, op, newIds, showStory, onPosted, itemId, matchedIds }: {
   comments: Comment[];
   /** The story this thread belongs to; null on listings, where each comment names its own story. */
   itemId: number | null;
@@ -389,6 +391,8 @@ export function Thread({ comments, op, newIds, showStory, onPosted, itemId }: {
   newIds: ReadonlySet<number>;
   showStory: boolean;
   onPosted: ((page: ItemPage) => void) | null;
+  /** When a thread filter is active, comments outside this set are dimmed as parent context. */
+  matchedIds?: ReadonlySet<number> | null;
 }) {
   // Collapse state persists on the story's history entry; listings span many stories and keep it in memory only.
   const [collapsed, setCollapsedIds] = useState<ReadonlySet<number>>(() => new Set(itemId === null ? [] : (getState().history[String(itemId)]?.collapsed ?? [])));
@@ -506,6 +510,7 @@ export function Thread({ comments, op, newIds, showStory, onPosted, itemId }: {
             onEdit={editHref ? () => setEditingId(editingId === c.id ? null : c.id) : null}
             onDelete={deleteHref ? () => setDeleting({ comment: c, href: deleteHref }) : null}
             highlights={highlightsByComment.get(c.id) ?? NO_HIGHLIGHTS}
+            dimmed={matchedIds ? !matchedIds.has(c.id) : false}
             parent={at(navTarget(liveComments, row.index, 'parent'))}
             root={at(navTarget(liveComments, row.index, 'root'))}
             editor={
