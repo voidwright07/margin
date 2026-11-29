@@ -31,6 +31,8 @@ export type Settings = {
   infiniteScroll: boolean;
   /** Thread rail colours: a hue per depth, one accent hue fading with depth, or plain gray. */
   threadLines: ThreadLines;
+  /** Slim visual minimap rail on the right margin of long comment threads. */
+  threadRadar: boolean;
 };
 
 export type HistoryEntry = {
@@ -78,6 +80,13 @@ export type InboxState = {
   items: InboxReply[];
 };
 
+export type JobsState = {
+  /** Hiring-thread comment ids marked as Applied by the user, oldest first, capped at JOBS_CAP. */
+  applied: number[];
+  /** Hiring-thread comment ids dismissed/hidden by the user, oldest first, capped at JOBS_CAP. */
+  hidden: number[];
+};
+
 export const SCHEMA_VERSION = 1;
 
 export type State = {
@@ -87,9 +96,10 @@ export type State = {
   bookmarks: Bookmark[];
   highlights: Highlight[];
   inbox: InboxState;
+  jobs: JobsState;
 };
 
-export const STATE_KEYS = ['version', 'settings', 'history', 'bookmarks', 'highlights', 'inbox'] as const;
+export const STATE_KEYS = ['version', 'settings', 'history', 'bookmarks', 'highlights', 'inbox', 'jobs'] as const;
 
 export const RANGES = {
   fontSize: { min: 13, max: 22, step: 1 },
@@ -111,12 +121,14 @@ export const DEFAULT_SETTINGS: Settings = {
   keyboard: true,
   infiniteScroll: true,
   threadLines: 'mono',
+  threadRadar: true,
 };
 
 export const HISTORY_CAP = 2000;
 export const COLLAPSED_CAP = 200;
 export const INBOX_CAP = 50;
 export const INBOX_SEEN_CAP = 500;
+export const JOBS_CAP = 500;
 
 export const defaultInbox = (): InboxState => ({
   user: null,
@@ -126,6 +138,11 @@ export const defaultInbox = (): InboxState => ({
   items: [],
 });
 
+export const defaultJobs = (): JobsState => ({
+  applied: [],
+  hidden: [],
+});
+
 export const defaultState = (): State => ({
   version: SCHEMA_VERSION,
   settings: { ...DEFAULT_SETTINGS, tableColumns: [...DEFAULT_SETTINGS.tableColumns] },
@@ -133,6 +150,7 @@ export const defaultState = (): State => ({
   bookmarks: [],
   highlights: [],
   inbox: defaultInbox(),
+  jobs: defaultJobs(),
 });
 
 // ---- boundary validation -------------------------------------------------------------------------------
@@ -169,6 +187,7 @@ export const parseSettings = (raw: unknown): Settings => {
     keyboard: bool(r.keyboard, d.keyboard),
     infiniteScroll: bool(r.infiniteScroll, d.infiniteScroll),
     threadLines: oneOf(THREAD_LINES, r.threadLines, d.threadLines),
+    threadRadar: bool(r.threadRadar, d.threadRadar),
   };
 };
 
@@ -258,6 +277,16 @@ const parseInbox = (raw: unknown): InboxState => {
   };
 };
 
+export const capJobIds = (ids: readonly number[]): number[] => [...new Set(ids)].slice(-JOBS_CAP);
+
+const parseJobs = (raw: unknown): JobsState => {
+  if (!isObj(raw)) return defaultJobs();
+  return {
+    applied: capJobIds(Array.isArray(raw.applied) ? raw.applied.filter(isNum) : []),
+    hidden: capJobIds(Array.isArray(raw.hidden) ? raw.hidden.filter(isNum) : []),
+  };
+};
+
 const list = <T>(raw: unknown, parse: (v: unknown) => T | null): T[] =>
   Array.isArray(raw) ? raw.map(parse).filter((x): x is T => x !== null) : [];
 
@@ -284,6 +313,7 @@ export const parseState = (raw: unknown): State => {
     bookmarks: list(r.bookmarks, parseBookmark),
     highlights: list(r.highlights, parseHighlight),
     inbox: parseInbox(r.inbox),
+    jobs: parseJobs(r.jobs),
   };
 };
 

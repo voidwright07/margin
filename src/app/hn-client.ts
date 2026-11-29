@@ -205,3 +205,27 @@ export const fetchUserThreads = async (user: string): Promise<ThreadsOutcome> =>
   const page = parseComments(doc, new URL(res.url || url.href));
   return { ok: true, comments: page.kind === 'comments' ? page.comments : [] };
 };
+
+export type ItemMoreOutcome =
+  | { ok: true; comments: Comment[]; more: Href | null }
+  | { ok: false; message: string };
+
+/** Fetch the next page of comments for a multi-page item thread (used by Job Board pagination). */
+export const fetchItemMore = async (href: Href): Promise<ItemMoreOutcome> => {
+  const url = abs(href);
+  let res: Response;
+  try {
+    res = await fetch(url, { credentials: 'include' });
+  } catch {
+    return { ok: false, message: 'Could not reach Hacker News.' };
+  }
+  const doc = new DOMParser().parseFromString(await res.text(), 'text/html');
+  const throttled = !doc.querySelector('#hnmain') && RATE_LIMIT_TEXT.test(doc.body?.textContent ?? '');
+  if (res.status === 429 || res.status === 503 || throttled) {
+    return { ok: false, message: 'Hacker News asked us to slow down. Try again in a moment.' };
+  }
+  if (!res.ok) return { ok: false, message: `Hacker News answered ${res.status}.` };
+  const page = parsePage(doc, new URL(res.url || url.href));
+  if (page.kind !== 'item') return { ok: false, message: 'Could not read the next page of comments.' };
+  return { ok: true, comments: page.comments, more: page.more };
+};

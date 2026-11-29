@@ -6,6 +6,7 @@
 import type { Page } from '../hn/types';
 import { DEFAULT_QUERY, toUrl } from '../search/query';
 import { FONTS, INDEX_VIEWS, THEMES, THREAD_LINES, type Settings, type State, type Theme } from '../store/schema';
+import { detectHiringThread } from './hiring';
 import type { Panel } from './panels';
 
 export type PaletteGroup = 'Shortcuts' | 'This thread' | 'Library' | 'Go to' | 'Appearance' | 'Search';
@@ -144,6 +145,17 @@ export const staticCommands = (page: Page, settings: Settings, hasLinks: boolean
   const items: PaletteItem[] = [];
 
   if (page.kind === 'item') {
+    if (page.root.type === 'story' && detectHiringThread(page.root)) {
+      items.push({
+        id: 'thread:job-board',
+        group: 'This thread',
+        label: 'Toggle Job Board / Classic Thread view',
+        detail: 'Switch between structured job cards and classic HN comments',
+        badge: 'Jobs',
+        keywords: 'hiring jobs remote salary filter board',
+        action: { kind: 'event', name: 'margin:toggle-job-board' },
+      });
+    }
     if (hasLinks) {
       items.push({
         id: 'thread:links',
@@ -290,6 +302,18 @@ export const staticCommands = (page: Page, settings: Settings, hasLinks: boolean
         kind: 'setting',
         patch: { infiniteScroll: !settings.infiniteScroll },
         feedback: settings.infiniteScroll ? 'Infinite scroll off.' : 'Infinite scroll on.',
+      },
+    },
+    {
+      id: 'toggle:radar',
+      group: 'Appearance',
+      label: settings.threadRadar ? 'Hide Thread Radar minimap' : 'Show Thread Radar minimap',
+      detail: 'Visual comment map on the right margin of long threads',
+      keywords: 'minimap radar scrollbar map',
+      action: {
+        kind: 'setting',
+        patch: { threadRadar: !settings.threadRadar },
+        feedback: settings.threadRadar ? 'Thread Radar hidden.' : 'Thread Radar shown.',
       },
     },
     {

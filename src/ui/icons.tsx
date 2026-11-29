@@ -93,6 +93,25 @@ export const IconRefresh = (p: P) =>
     </>,
     p,
   );
+export const IconBriefcase = (p: P) =>
+  svg(
+    <>
+      <rect x="3" y="7" width="18" height="13" rx="2" />
+      <path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+      <path d="M3 12h18" />
+    </>,
+    p,
+  );
+export const IconCheck = (p: P) => svg(<path d="m5 12.5 4.5 4.5L19 7.5" />, p);
+export const IconExternal = (p: P) =>
+  svg(
+    <>
+      <path d="M14 5h5v5" />
+      <path d="M10 14 19 5" />
+      <path d="M19 13v5a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5" />
+    </>,
+    p,
+  );
 
 /** The Margin mark: a page with a wide left margin rule. Original artwork, also used for the toolbar icon. */
 export const Logo = ({ size = 22 }: { size?: number }) => (

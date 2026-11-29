@@ -1,5 +1,5 @@
 import type { Comment, Story, UserProfile } from '../hn/types';
-import { capCollapsed, capHistory, capInboxSeen, INBOX_CAP, type Bookmark, type HistoryEntry, type Highlight, type InboxReply, type InboxState, type State } from './schema';
+import { capCollapsed, capHistory, capInboxSeen, capJobIds, INBOX_CAP, type Bookmark, type HistoryEntry, type Highlight, type InboxReply, type InboxState, type State } from './schema';
 
 /** Pure state transitions. The store applies them; tests call them directly. */
 
@@ -124,4 +124,22 @@ export const unreadReplies = (inbox: InboxState, viewer: string | null): InboxRe
   if (!viewer || inbox.user !== viewer) return [];
   const seen = new Set(inbox.seen);
   return inbox.items.filter((i) => !seen.has(i.id));
+};
+
+export const toggleJobApplied = (s: State, id: number): State => {
+  const has = s.jobs.applied.includes(id);
+  const applied = has ? s.jobs.applied.filter((x) => x !== id) : capJobIds([...s.jobs.applied, id]);
+  return { ...s, jobs: { ...s.jobs, applied } };
+};
+
+export const toggleJobHidden = (s: State, id: number): State => {
+  const has = s.jobs.hidden.includes(id);
+  const hidden = has ? s.jobs.hidden.filter((x) => x !== id) : capJobIds([...s.jobs.hidden, id]);
+  return { ...s, jobs: { ...s.jobs, hidden } };
+};
+
+export const unhideJobs = (s: State, ids: readonly number[]): State => {
+  const drop = new Set(ids);
+  const hidden = s.jobs.hidden.filter((x) => !drop.has(x));
+  return hidden.length === s.jobs.hidden.length ? s : { ...s, jobs: { ...s.jobs, hidden } };
 };

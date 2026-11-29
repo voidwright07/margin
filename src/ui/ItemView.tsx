@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { fetchItemMore } from '../app/hn-client';
 import type { Comment, Page, Story } from '../hn/types';
 import { newCommentIds, recordVisit, storyBookmark } from '../store/ops';
 import type { Highlight } from '../store/schema';
@@ -8,12 +9,16 @@ import { CommentEditor, DeleteCommentModal } from './CommentActions';
 import { enhanceCodeBlocks, enhanceCommentText } from './commentText';
 import { Composer } from './Composer';
 import { applyHighlights } from './highlight';
-import { IconLink, IconUp } from './icons';
+import { detectHiringThread, type HiringKind } from './hiring';
+import { HiringBoard } from './HiringBoard';
+import { IconBriefcase, IconLink, IconUp } from './icons';
 import { usePanel } from './panels';
-import { CommentView, Thread } from './Thread';
+import { CommentView, FOCUS_COMMENT_EVENT, Thread } from './Thread';
+import { ThreadRadar } from './ThreadRadar';
 import { extractThreadLinks } from './threadLinks';
 import { ThreadLinksDrawer } from './LinksDrawer';
 import { useStoryVote } from './StoryIndex';
+import { toast } from './toast';
 import { useHnToggle } from './useToggle';
 
 type ItemPage = Extract<Page, { kind: 'item' }>;
@@ -111,15 +116,46 @@ function useVisit(root: Story | Comment, comments: Comment[]): ReadonlySet<numbe
   return newIds;
 }
 
-function ThreadToolbar({ count, newCount, linksCount }: { count: number; newCount: number; linksCount: number }) {
+function ThreadToolbar({
+  count,
+  newCount,
+  linksCount,
+  hiringKind,
+  jobCount,
+  jobMode,
+  onJobMode,
+}: {
+  count: number;
+  newCount: number;
+  linksCount: number;
+  hiringKind: HiringKind | null;
+  jobCount: number;
+  jobMode: boolean;
+  onJobMode: (on: boolean) => void;
+}) {
   const [all, setAll] = useState(false);
   const [panel, setPanel] = usePanel();
   const linksOpen = panel === 'links';
   const jump = () => document.dispatchEvent(new CustomEvent('margin:next-new'));
+  const boardLabel = hiringKind === 'seeking' ? 'Candidate Board' : 'Job Board';
   return (
     <div class="mg-thread-bar">
-      <h2>{plural(count, 'comment')}</h2>
-      {newCount > 0 && (
+      {hiringKind ? (
+        <div class="mg-jb-mode" role="tablist" aria-label="View mode">
+          <button type="button" role="tab" aria-selected={jobMode} class={jobMode ? 'is-on' : undefined} onClick={() => onJobMode(true)}>
+            <IconBriefcase size={13} />
+            <span>{boardLabel}</span>
+            <span class="mg-jb-mode-n">{jobCount}</span>
+          </button>
+          <button type="button" role="tab" aria-selected={!jobMode} class={!jobMode ? 'is-on' : undefined} onClick={() => onJobMode(false)}>
+            <span>Classic Thread</span>
+            <span class="mg-count">{count}</span>
+          </button>
+        </div>
+      ) : (
+        <h2>{plural(count, 'comment')}</h2>
+      )}
+      {!jobMode && newCount > 0 && (
         <button type="button" class="mg-btn mg-btn-accent" onClick={jump} title="Jump to the next new comment (n)">
           {plural(newCount, 'new comment')}
         </button>
@@ -139,16 +175,18 @@ function ThreadToolbar({ count, newCount, linksCount }: { count: number; newCoun
           <span class="mg-links-btn-n">{linksCount}</span>
         </button>
       )}
-      <button
-        type="button"
-        class="mg-btn mg-btn-ghost"
-        onClick={() => {
-          document.dispatchEvent(new CustomEvent('margin:collapse-all', { detail: !all }));
-          setAll(!all);
-        }}
-      >
-        {all ? 'Expand all' : 'Collapse all'}
-      </button>
+      {!jobMode && (
+        <button
+          type="button"
+          class="mg-btn mg-btn-ghost"
+          onClick={() => {
+            document.dispatchEvent(new CustomEvent('margin:collapse-all', { detail: !all }));
+            setAll(!all);
+          }}
+        >
+          {all ? 'Expand all' : 'Collapse all'}
+        </button>
+      )}
     </div>
   );
 }
@@ -157,10 +195,68 @@ export function ItemView({ page: initial }: { page: ItemPage }) {
   const [page, setPage] = useState(initial);
   const [editingRoot, setEditingRoot] = useState(false);
   const [deletingRoot, setDeletingRoot] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const newTab = useStore((s) => s.settings.openLinksInNewTab);
   const { root, comments, form } = page;
+  const hiringKind = useMemo(() => (root.type === 'story' ? detectHiringThread(root) : null), [root]);
+  const [jobMode, setJobMode] = useState(
+    () => hiringKind !== null && !/^#\d+$/.test(globalThis.location?.hash ?? ''),
+  );
+  const pendingJump = useRef<number | null>(null);
+  const jobCount = useMemo(
+    () => (hiringKind ? comments.filter((c) => c.depth === 0 && !c.deleted && !c.dead).length : 0),
+    [hiringKind, comments],
+  );
   const newIds = useVisit(root, comments);
   const op = root.type === 'story' ? root.by : null;
+
+  useEffect(() => {
+    if (!hiringKind) return;
+    const onToggle = () => setJobMode((m) => !m);
+    const onFocusComment = (e: Event) => {
+      const id = (e as CustomEvent<number>).detail;
+      if (jobMode && typeof id === 'number') {
+        pendingJump.current = id;
+        setJobMode(false);
+      }
+    };
+    document.addEventListener('margin:toggle-job-board', onToggle);
+    document.addEventListener(FOCUS_COMMENT_EVENT, onFocusComment);
+    return () => {
+      document.removeEventListener('margin:toggle-job-board', onToggle);
+      document.removeEventListener(FOCUS_COMMENT_EVENT, onFocusComment);
+    };
+  }, [hiringKind, jobMode]);
+
+  useEffect(() => {
+    if (jobMode || pendingJump.current === null) return;
+    const id = pendingJump.current;
+    pendingJump.current = null;
+    requestAnimationFrame(() => {
+      document.dispatchEvent(new CustomEvent<number>(FOCUS_COMMENT_EVENT, { detail: id }));
+    });
+  }, [jobMode]);
+
+  const jumpToThread = (commentId: number) => {
+    pendingJump.current = commentId;
+    setJobMode(false);
+  };
+
+  const loadMoreComments = async () => {
+    if (!page.more || loadingMore) return;
+    setLoadingMore(true);
+    const res = await fetchItemMore(page.more);
+    setLoadingMore(false);
+    if (!res.ok) {
+      toast(res.message);
+      return;
+    }
+    setPage((p) => {
+      const seen = new Set(p.comments.map((c) => c.id));
+      const added = res.comments.filter((c) => !seen.has(c.id));
+      return { ...p, comments: [...p.comments, ...added], more: res.more };
+    });
+  };
   const links = useMemo(
     () =>
       extractThreadLinks(comments, document, {
@@ -245,8 +341,48 @@ export function ItemView({ page: initial }: { page: ItemPage }) {
           />
         </div>
       )}
-      {comments.length > 0 && <ThreadToolbar count={comments.length} newCount={newIds.size} linksCount={links.length} />}
-      <Thread comments={comments} op={op} newIds={newIds} showStory={false} onPosted={canPost ? setPage : null} itemId={root.type === 'story' ? root.id : (root.story?.id ?? root.id)} />
+      {comments.length > 0 && (
+        <ThreadToolbar
+          count={comments.length}
+          newCount={newIds.size}
+          linksCount={links.length}
+          hiringKind={hiringKind}
+          jobCount={jobCount}
+          jobMode={jobMode}
+          onJobMode={setJobMode}
+        />
+      )}
+      {hiringKind && jobMode && root.type === 'story' ? (
+        <HiringBoard
+          kind={hiringKind}
+          storyId={root.id}
+          storyTitle={root.title}
+          comments={comments}
+          more={page.more}
+          loadingMore={loadingMore}
+          newTab={newTab}
+          onLoadMore={loadMoreComments}
+          onJumpToThread={jumpToThread}
+        />
+      ) : (
+        <>
+          <Thread
+            comments={comments}
+            op={op}
+            newIds={newIds}
+            showStory={false}
+            onPosted={canPost ? setPage : null}
+            itemId={root.type === 'story' ? root.id : (root.story?.id ?? root.id)}
+          />
+          <ThreadRadar
+            comments={comments}
+            itemId={root.type === 'story' ? root.id : (root.story?.id ?? root.id)}
+            op={op}
+            newIds={newIds}
+          />
+          <MoreLink href={page.more} label="More comments" />
+        </>
+      )}
       {links.length > 0 && (
         <ThreadLinksDrawer
           links={links}
@@ -255,7 +391,6 @@ export function ItemView({ page: initial }: { page: ItemPage }) {
           newTab={newTab}
         />
       )}
-      <MoreLink href={page.more} label="More comments" />
     </div>
   );
 }
