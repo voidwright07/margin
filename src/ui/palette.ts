@@ -305,6 +305,18 @@ export const staticCommands = (page: Page, settings: Settings, hasLinks: boolean
       },
     },
     {
+      id: 'toggle:radar',
+      group: 'Appearance',
+      label: settings.threadRadar ? 'Hide Thread Radar minimap' : 'Show Thread Radar minimap',
+      detail: 'Visual comment map on the right margin of long threads',
+      keywords: 'minimap radar scrollbar map',
+      action: {
+        kind: 'setting',
+        patch: { threadRadar: !settings.threadRadar },
+        feedback: settings.threadRadar ? 'Thread Radar hidden.' : 'Thread Radar shown.',
+      },
+    },
+    {
       id: 'toggle:newtab',
       group: 'Appearance',
       label: settings.openLinksInNewTab ? 'Open links in same tab' : 'Open links in new tab',

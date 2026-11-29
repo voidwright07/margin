@@ -125,6 +125,7 @@ export function SettingsPanel({ showOriginalToggle = true }: { showOriginalToggl
         )}
         <Toggle label="Open story links in a new tab" checked={s.openLinksInNewTab} onChange={(openLinksInNewTab) => set({ openLinksInNewTab })} />
         <Toggle label="Load more as you scroll" hint="Off shows HN's More link" checked={s.infiniteScroll} onChange={(infiniteScroll) => set({ infiniteScroll })} />
+        <Toggle label="Thread radar minimap" hint="Visual map on the right margin of long threads" checked={s.threadRadar} onChange={(threadRadar) => set({ threadRadar })} />
         <Toggle label="Keyboard shortcuts" hint="Press ? for the list" checked={s.keyboard} onChange={(keyboard) => set({ keyboard })} />
       </section>
       {showOriginalToggle && (

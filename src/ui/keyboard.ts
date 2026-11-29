@@ -57,8 +57,15 @@ export const jumpNew = (delta: 1 | -1) => {
   focusRow(next);
 };
 
-export const focusComment = (id: number) =>
-  focusRow(document.querySelector<HTMLElement>(`#margin-root .mg-thread ${NAV}[data-id="${id}"]`));
+export const focusComment = (id: number) => {
+  const el = document.querySelector<HTMLElement>(`#margin-root .mg-thread ${NAV}[data-id="${id}"]`);
+  focusRow(el);
+  if (!el) return;
+  el.classList.remove('mg-focus-flash');
+  void el.offsetWidth;
+  el.classList.add('mg-focus-flash');
+  window.setTimeout(() => el.classList.remove('mg-focus-flash'), 1100);
+};
 
 /** Move between comments by thread structure. Rows carry data-depth, so the flat-array helpers apply directly. */
 export const threadJump = (move: ThreadMove) => {

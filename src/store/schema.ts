@@ -31,6 +31,8 @@ export type Settings = {
   infiniteScroll: boolean;
   /** Thread rail colours: a hue per depth, one accent hue fading with depth, or plain gray. */
   threadLines: ThreadLines;
+  /** Slim visual minimap rail on the right margin of long comment threads. */
+  threadRadar: boolean;
 };
 
 export type HistoryEntry = {
@@ -119,6 +121,7 @@ export const DEFAULT_SETTINGS: Settings = {
   keyboard: true,
   infiniteScroll: true,
   threadLines: 'mono',
+  threadRadar: true,
 };
 
 export const HISTORY_CAP = 2000;
@@ -184,6 +187,7 @@ export const parseSettings = (raw: unknown): Settings => {
     keyboard: bool(r.keyboard, d.keyboard),
     infiniteScroll: bool(r.infiniteScroll, d.infiniteScroll),
     threadLines: oneOf(THREAD_LINES, r.threadLines, d.threadLines),
+    threadRadar: bool(r.threadRadar, d.threadRadar),
   };
 };
 
