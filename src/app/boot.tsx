@@ -30,6 +30,7 @@ const hnStylesheets = () => Array.from(document.querySelectorAll<HTMLLinkElement
 let mode: Mode | null = null;
 let page: Page | null = null;
 let root: HTMLElement | null = null;
+let rendering = false;
 
 const ensureRoot = () => {
   if (!root) {
@@ -59,7 +60,10 @@ const ensureViewport = () => {
 const fail = (error: unknown) => {
   console.warn('[Margin] could not redesign this page; showing the original.', error);
   page = null;
-  setMode('raw');
+  // Guard.componentDidCatch runs mid-diff, before Preact finishes committing #margin-root; deferring lets
+  // Preact unwind so render(null, el) actually unmounts the shell instead of leaving header/footer behind.
+  if (rendering) queueMicrotask(() => setMode('raw'));
+  else setMode('raw');
 };
 
 function ReturnPill() {
@@ -81,17 +85,22 @@ const setMode = (next: Mode) => {
   mode = next;
   const el = ensureRoot();
   render(null, el);
+  if (next === 'raw') el.replaceChildren();
   html.classList.toggle('mg-on', next === 'margin');
   html.classList.toggle('mg-raw', next === 'raw');
   for (const link of hnStylesheets()) link.disabled = next === 'margin';
   switch (next) {
     case 'margin':
       ensureViewport();
+      rendering = true;
       try {
         render(<App page={page!} onError={fail} />, el);
-        scrollToHash();
+        if (page !== null) scrollToHash();
       } catch (e) {
+        rendering = false;
         fail(e);
+      } finally {
+        rendering = false;
       }
       break;
     case 'original':
@@ -100,7 +109,7 @@ const setMode = (next: Mode) => {
     case 'raw':
       break;
   }
-  html.classList.remove('mg-loading');
+  if (next !== 'margin' || page !== null) html.classList.remove('mg-loading');
 };
 
 const modeFor = (s: Settings): Mode => (!s.enabled ? 'original' : page ? 'margin' : 'raw');

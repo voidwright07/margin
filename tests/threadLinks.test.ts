@@ -46,6 +46,30 @@ describe('normalizeUrl', () => {
     expect(n?.host).toBe('news.ycombinator.com');
     expect(n?.url).toBe('https://news.ycombinator.com/item?id=12345');
   });
+
+  it('does not rely on URLSearchParams iterators (Firefox content-script Xray safety)', () => {
+    const proto = URLSearchParams.prototype;
+    const origKeys = proto.keys;
+    const origEntries = proto.entries;
+    const origValues = proto.values;
+    const origIter = proto[Symbol.iterator];
+    const notIterable = () => ({}) as ReturnType<typeof origKeys>;
+    proto.keys = notIterable;
+    proto.entries = notIterable as unknown as typeof origEntries;
+    proto.values = notIterable as unknown as typeof origValues;
+    proto[Symbol.iterator] = notIterable as unknown as typeof origIter;
+    try {
+      const n = normalizeUrl('https://www.example.com/path/?utm_source=hn&z=2&a=1&fbclid=x#top');
+      expect(n?.key).toBe('example.com/path?a=1&z=2#top');
+      expect(n?.baseKey).toBe('example.com/path?a=1&z=2');
+      expect(n?.url).toBe('https://www.example.com/path/?z=2&a=1#top');
+    } finally {
+      proto.keys = origKeys;
+      proto.entries = origEntries;
+      proto.values = origValues;
+      proto[Symbol.iterator] = origIter;
+    }
+  });
 });
 
 describe('classifyUrl', () => {

@@ -100,15 +100,28 @@ export const normalizeUrl = (raw: string): NormalizedUrl | null => {
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
 
   const clean = new URL(parsed.href);
-  for (const k of [...clean.searchParams.keys()]) {
-    if (isTrackingParam(k)) clean.searchParams.delete(k);
-  }
+  // Use forEach rather than .keys()/.entries(): Firefox's content-script Xray wrappers expose
+  // URLSearchParams iterators without a sandbox Symbol.iterator, throwing "is not iterable".
+  const drop: string[] = [];
+  clean.searchParams.forEach((_, k) => {
+    if (isTrackingParam(k)) drop.push(k);
+  });
+  for (const k of drop) clean.searchParams.delete(k);
 
   const host = stripWww(clean.hostname);
   const port = clean.port ? `:${clean.port}` : '';
   const path = clean.pathname.replace(/\/+$/, '') || '/';
-  const params = [...clean.searchParams.entries()].sort((a, b) => (a[0] === b[0] ? a[1].localeCompare(b[1]) : a[0].localeCompare(b[0])));
-  const query = params.length > 0 ? `?${new URLSearchParams(params).toString()}` : '';
+  const params: Array<[string, string]> = [];
+  clean.searchParams.forEach((v, k) => {
+    params.push([k, v]);
+  });
+  params.sort((a, b) => (a[0] === b[0] ? a[1].localeCompare(b[1]) : a[0].localeCompare(b[0])));
+  let query = '';
+  if (params.length > 0) {
+    const sorted = new URLSearchParams();
+    for (const [k, v] of params) sorted.append(k, v);
+    query = `?${sorted.toString()}`;
+  }
   const hash = clean.hash && clean.hash !== '#' ? clean.hash : '';
 
   const baseKey = `${host}${port}${path}${query}`;
