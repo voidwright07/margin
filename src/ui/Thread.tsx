@@ -218,11 +218,12 @@ const jumpTo = (id: number) => (e: MouseEvent) => {
   focusComment(id);
 };
 
-export function CommentView({ row, op, isNew, showStory, onToggle, onCollapseAncestor, onReply, onEdit, onDelete, highlights, reply, editor, itemId, canQuote, parent, root, dimmed }: {
+export function CommentView({ row, op, me, isNew, showStory, onToggle, onCollapseAncestor, onReply, onEdit, onDelete, highlights, reply, editor, itemId, canQuote, parent, root, dimmed }: {
   row: Row;
   itemId: number;
   canQuote: boolean;
   op: string | null;
+  me?: string | null;
   isNew: boolean;
   showStory: boolean;
   onToggle: () => void;
@@ -241,14 +242,15 @@ export function CommentView({ row, op, isNew, showStory, onToggle, onCollapseAnc
 }) {
   const { comment: c, ancestors, size, collapsed } = row;
   const story = c.story;
-  const isOp = op !== null && c.by === op;
+  const isOp = !c.deleted && op !== null && c.by === op;
+  const isMe = !c.deleted && me != null && c.by === me;
   const replying = reply !== null;
   const editing = editor != null;
   const preview = useMemo(() => (collapsed && !c.deleted ? collapsedPreview(c.html, document) : ''), [collapsed, c.deleted, c.html]);
   return (
     <article
       id={String(c.id)}
-      class={`mg-c${c.depth === 0 ? ' is-top' : ''}${collapsed ? ' is-collapsed' : ''}${isNew ? ' is-new' : ''}${c.dead ? ' is-dead' : ''}${isOp ? ' is-op' : ''}${replying || editing ? ' is-replying' : ''}${dimmed ? ' is-context' : ''}`}
+      class={`mg-c${c.depth === 0 ? ' is-top' : ''}${collapsed ? ' is-collapsed' : ''}${isNew ? ' is-new' : ''}${c.dead ? ' is-dead' : ''}${isOp ? ' is-op' : ''}${isMe ? ' is-me' : ''}${replying || editing ? ' is-replying' : ''}${dimmed ? ' is-context' : ''}`}
       data-mg-nav
       data-id={c.id}
       data-depth={c.depth}
@@ -288,8 +290,9 @@ export function CommentView({ row, op, isNew, showStory, onToggle, onCollapseAnc
         )}
         {parent && !collapsed && c.depth > RAIL_CAP.narrow && <ReplyingTo parent={parent} deep={c.depth > RAIL_CAP.wide} />}
         <div class="mg-c-head" style={c.deleted ? undefined : `--user-hue: var(--hue-${userHue(c.by)})`} onClick={(e) => isHeaderToggleClick(e) && onToggle()}>
-          {c.deleted ? <span class="mg-c-deleted">[deleted]</span> : <UserLink name={c.by} op={isOp} />}
+          {c.deleted ? <span class="mg-c-deleted">[deleted]</span> : <UserLink name={c.by} op={isOp} me={isMe} />}
           {isOp && <span class="mg-op">OP</span>}
+          {isMe && <span class="mg-me">you</span>}
           <a class="mg-c-age" href={`item?id=${c.id}`} title={c.time}>
             {c.ageText}
           </a>
@@ -383,14 +386,15 @@ export const ancestorIds = (comments: readonly Comment[], targetId: number): num
 
 const NO_HIGHLIGHTS: Highlight[] = [];
 
-export function Thread({ comments, op, newIds, showStory, onPosted, itemId, matchedIds }: {
+export function Thread({ comments, op, me, newIds, showStory, onPosted, itemId, matchedIds }: {
   comments: Comment[];
   /** The story this thread belongs to; null on listings, where each comment names its own story. */
   itemId: number | null;
   op: string | null;
+  me?: string | null;
   newIds: ReadonlySet<number>;
   showStory: boolean;
-  onPosted: ((page: ItemPage) => void) | null;
+  onPosted: ((page: ItemPage, parentId: number | null) => void) | null;
   /** When a thread filter is active, comments outside this set are dimmed as parent context. */
   matchedIds?: ReadonlySet<number> | null;
 }) {
@@ -441,21 +445,29 @@ export function Thread({ comments, op, newIds, showStory, onPosted, itemId, matc
     requestAnimationFrame(() => document.getElementById(String(id))?.scrollIntoView({ block: 'nearest' }));
   };
 
+  const commentsRef = useRef(comments);
+  commentsRef.current = comments;
+  const onPostedRef = useRef(onPosted);
+  onPostedRef.current = onPosted;
+
   useEffect(() => {
     const onQuote = (e: Event) => {
       const { commentId, text } = (e as CustomEvent<QuoteDetail>).detail;
-      const target = comments.find((c) => c.id === commentId);
-      if (!target || !onPosted || !target.actions.reply) return;
+      const target = commentsRef.current.find((c) => c.id === commentId);
+      if (!target || !onPostedRef.current || !target.actions.reply) return;
       // An open box for this comment takes the quote itself.
       setReply((r) => (r?.id === target.id ? r : { id: target.id, seed: quoteText(text) }));
     };
     const onCollapseAll = (e: Event) => {
       const all = (e as CustomEvent<boolean>).detail;
-      setCollapsed(all ? new Set(comments.filter((c) => c.depth === 0).map((c) => c.id)) : new Set());
+      const next = all ? new Set(commentsRef.current.filter((c) => c.depth === 0).map((c) => c.id)) : new Set<number>();
+      setCollapsedIds(next);
+      if (itemId !== null) void update((s) => saveCollapsed(s, itemId, [...next]));
     };
     const revealAndFocus = (id: number) => {
-      if (!comments.some((c) => c.id === id)) return;
-      const toExpand = new Set([...ancestorIds(comments, id), id]);
+      const list = commentsRef.current;
+      if (!list.some((c) => c.id === id)) return;
+      const toExpand = new Set([...ancestorIds(list, id), id]);
       setCollapsedIds((prev) => {
         let changed = false;
         const next = new Set(prev);
@@ -484,7 +496,7 @@ export function Thread({ comments, op, newIds, showStory, onPosted, itemId, matc
       document.removeEventListener(FOCUS_COMMENT_EVENT, onFocusComment);
       window.removeEventListener('hashchange', onHash);
     };
-  }, [comments, onPosted, itemId]);
+  }, [itemId]);
 
   if (liveComments.length === 0) return null;
 
@@ -502,6 +514,7 @@ export function Thread({ comments, op, newIds, showStory, onPosted, itemId, matc
             itemId={itemId ?? c.story?.id ?? c.id}
             canQuote={canInline}
             op={op}
+            me={me}
             isNew={newIds.has(c.id)}
             showStory={showStory && c.depth === 0}
             onToggle={() => toggle(c.id)}
@@ -534,7 +547,7 @@ export function Thread({ comments, op, newIds, showStory, onPosted, itemId, matc
                   quotesFor={(id) => id === c.id}
                   onPosted={(page) => {
                     setReply(null);
-                    onPosted(page);
+                    onPosted(page, c.id);
                   }}
                   onCancel={() => setReply(null)}
                   autoFocus

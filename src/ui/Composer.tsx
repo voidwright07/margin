@@ -3,6 +3,7 @@ import { fetchReplyForm, HnError, postReply } from '../app/hn-client';
 import type { Href, Page, ReplyForm } from '../hn/types';
 import { clearDraft, loadDraft, saveDraft } from './drafts';
 import { RichTextField } from './RichEditor';
+import { toast } from './toast';
 
 type Source = { form: ReplyForm } | { replyHref: Href };
 
@@ -77,6 +78,7 @@ export function Composer({ source, seed = '', quotesFor, onPosted, onCancel, sub
       setDraftSaved(false);
       setStatus({ phase: 'idle' });
       setDraft('');
+      toast(submitLabel === 'Add comment' ? 'Comment posted.' : 'Reply posted.');
       onPosted(page);
     } catch (err) {
       setStatus({ phase: 'error', message: err instanceof HnError ? err.message : 'Could not reach Hacker News. Your text is still here; try again.' });

@@ -1,0 +1,653 @@
+<!doctype html>
+<html lang="en" data-mg-theme="dark" data-mg-lines="rainbow">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Margin for Hacker News — Calm, readable redesign for HN</title>
+    <meta
+      name="description"
+      content="A free, open-source browser extension that redesigns every Hacker News page. Six themes, depth-colored threads, Links Digest, Command Palette, Reply Inbox, and zero tracking."
+    />
+    <meta name="color-scheme" content="dark light" />
+    <link rel="icon" type="image/png" href="icon.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400;1,6..72,500&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="landing.css" />
+  </head>
+  <body>
+    <!-- Top scroll progress hairline -->
+    <div class="scroll-progress" id="scrollProgress" aria-hidden="true"></div>
+
+    <!-- Subtle grain & cursor-tracking ambient aura -->
+    <div class="ambient-bg" aria-hidden="true">
+      <div class="ambient-grid"></div>
+      <div class="ambient-glow" id="ambientGlow"></div>
+      <div class="ambient-grain"></div>
+    </div>
+
+    <!-- Floating Glass Navbar -->
+    <header class="nav-shell" id="navShell">
+      <nav class="nav" aria-label="Primary navigation">
+        <a class="brand" href="#top" aria-label="Margin for Hacker News, top">
+          <img class="brand-icon" src="icon.png" alt="" width="26" height="26" />
+          <span class="brand-name">Margin</span>
+          <span class="brand-tag">v0.3</span>
+        </a>
+
+        <div class="nav-links" id="navLinks">
+          <div class="nav-pill" id="navPill" aria-hidden="true"></div>
+          <a href="#showcase" data-nav="showcase">Showcase</a>
+          <a href="#features" data-nav="features">Features</a>
+          <a href="#themes" data-nav="themes">Themes</a>
+          <a href="#shortcuts" data-nav="shortcuts">Shortcuts</a>
+          <a href="#install" data-nav="install">Install</a>
+        </div>
+
+        <div class="nav-actions">
+          <!-- Live 5-theme swatch dock using exact Margin tokens.css colors -->
+          <div class="theme-dock" role="radiogroup" aria-label="Switch page theme">
+            <button type="button" class="swatch" data-theme="light" role="radio" aria-checked="false" title="Light (#ffffff)">
+              <span class="swatch-dot" style="--sw-bg:#ffffff;--sw-ring:#d7d9de;--sw-ac:#ff6600"></span>
+            </button>
+            <button type="button" class="swatch" data-theme="classic" role="radio" aria-checked="false" title="Classic (#f6f6ef)">
+              <span class="swatch-dot" style="--sw-bg:#f6f6ef;--sw-ring:#d2d2c4;--sw-ac:#ff6600"></span>
+            </button>
+            <button type="button" class="swatch" data-theme="slate" role="radio" aria-checked="false" title="Slate (#1d2330)">
+              <span class="swatch-dot" style="--sw-bg:#1d2330;--sw-ring:#3b4558;--sw-ac:#ff8a3d"></span>
+            </button>
+            <button type="button" class="swatch is-active" data-theme="dark" role="radio" aria-checked="true" title="Dark (#131417)">
+              <span class="swatch-dot" style="--sw-bg:#131417;--sw-ring:#33363d;--sw-ac:#ff7a26"></span>
+            </button>
+            <button type="button" class="swatch" data-theme="black" role="radio" aria-checked="false" title="Black OLED (#000000)">
+              <span class="swatch-dot" style="--sw-bg:#000000;--sw-ring:#2a2a2e;--sw-ac:#ff7a1a"></span>
+            </button>
+          </div>
+
+          <button type="button" class="cmd-trigger" id="openPaletteBtn" aria-label="Open interactive command palette">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="7" />
+              <path d="m20 20-3.5-3.5" />
+            </svg>
+            <kbd>Ctrl K</kbd>
+          </button>
+
+          <a class="btn btn-primary btn-sm magnetic" href="#install">
+            <span>Install free</span>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M5 12h14" /><path d="m13 6 6 6-6 6" />
+            </svg>
+          </a>
+        </div>
+      </nav>
+    </header>
+
+    <main id="top">
+      <!-- HERO -->
+      <section class="hero">
+        <div class="wrap hero-wrap">
+          <div class="hero-copy">
+            <a href="#install" class="hero-badge reveal" style="--d:0ms">
+              <span class="pulse-dot" aria-hidden="true"></span>
+              <span>Margin 0.3.0</span>
+              <span class="badge-sep" aria-hidden="true">·</span>
+              <span class="badge-muted">Free · Open Source · Zero Tracking</span>
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M5 12h14" /><path d="m13 6 6 6-6 6" />
+              </svg>
+            </a>
+
+            <h1 class="hero-title" aria-label="Hacker News, redesigned for deep reading.">
+              <span class="word-mask"><span class="word" style="--w:0">Hacker</span></span>
+              <span class="word-mask"><span class="word" style="--w:1">News,</span></span>
+              <br />
+              <span class="word-mask"><span class="word" style="--w:2">redesigned</span></span>
+              <span class="word-mask"><span class="word word-accent" style="--w:3">for reading.</span></span>
+            </h1>
+
+            <p class="hero-lead reveal" style="--d:180ms">
+              Every page of Hacker News — front page, deep threads, past days, search, and profiles — rebuilt with calm typography, depth-colored rails, a links digest, reply inbox, and instant <code>Ctrl+K</code> navigation.
+            </p>
+
+            <div class="hero-cta reveal" style="--d:260ms">
+              <a class="btn btn-primary btn-lg magnetic" href="#install">
+                <span>Add to Browser</span>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M12 3v12" /><path d="m7 10 5 5 5-5" /><path d="M5 20h14" />
+                </svg>
+              </a>
+              <button type="button" class="btn btn-ghost btn-lg magnetic" id="heroPaletteBtn">
+                <span>Try Command Palette</span>
+                <kbd>Ctrl K</kbd>
+              </button>
+              <a class="btn btn-link" href="https://github.com/voidwright07/margin" target="_blank" rel="noopener">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                  <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.57.1.78-.25.78-.55 0-.27-.01-1.16-.02-2.11-3.2.7-3.88-1.36-3.88-1.36-.52-1.33-1.28-1.69-1.28-1.69-1.05-.71.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.68 0-1.25.45-2.28 1.18-3.08-.12-.29-.51-1.46.11-3.04 0 0 .97-.31 3.16 1.18a10.96 10.96 0 0 1 5.76 0c2.19-1.49 3.15-1.18 3.15-1.18.63 1.58.24 2.75.12 3.04.74.8 1.18 1.83 1.18 3.08 0 4.41-2.69 5.39-5.25 5.67.41.36.78 1.06.78 2.13 0 1.54-.01 2.78-.01 3.16 0 .31.21.66.79.55A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z" />
+                </svg>
+                <span>GitHub</span>
+              </a>
+            </div>
+
+            <div class="hero-proof reveal" style="--d:340ms">
+              <span>Chrome · Edge · Brave · Firefox</span>
+              <span class="proof-dot" aria-hidden="true"></span>
+              <span>MIT Licensed</span>
+              <span class="proof-dot" aria-hidden="true"></span>
+              <span>Runs 100% locally</span>
+            </div>
+          </div>
+
+          <!-- Interactive 3D-Tilt Browser Stage -->
+          <div class="stage-wrap reveal" id="showcase" style="--d:320ms">
+            <!-- Animated tab selector with sliding indicator -->
+            <div class="stage-tabs" id="stageTabs" role="tablist" aria-label="Margin interface previews">
+              <div class="stage-tab-pill" id="stageTabPill" aria-hidden="true"></div>
+              <button type="button" role="tab" aria-selected="true" data-shot-dark="comments-dark.png" data-shot-light="front-page-light.png" data-url="news.ycombinator.com/news" data-caption="Front page & threads with balanced spacing and zero visual clutter.">
+                <span class="tab-dot"></span>Overview
+              </button>
+              <button type="button" role="tab" aria-selected="false" data-shot-dark="links-dark.png" data-shot-light="links-dark.png" data-url="news.ycombinator.com/item?id=49550772" data-caption="Shift+L extracts and deduplicates every link mentioned in a thread.">
+                <span class="tab-dot"></span>Links Digest
+              </button>
+              <button type="button" role="tab" aria-selected="false" data-shot-dark="palette-light.png" data-shot-light="palette-light.png" data-url="news.ycombinator.com/item?id=49550772" data-caption="Ctrl+K jumps to any section, past date, @user, site:, or setting.">
+                <span class="tab-dot"></span>Command Palette
+              </button>
+              <button type="button" role="tab" aria-selected="false" data-shot-dark="inbox-dark.png" data-shot-light="inbox-dark.png" data-url="news.ycombinator.com/threads" data-caption="Unread badge for direct replies with parent context and inline reply.">
+                <span class="tab-dot"></span>Reply Inbox
+              </button>
+              <button type="button" role="tab" aria-selected="false" data-shot-dark="composer-light.png" data-shot-light="composer-light.png" data-url="news.ycombinator.com/item?id=49550772" data-caption="Rich HN composer with italic, code, quote toolbar and live preview.">
+                <span class="tab-dot"></span>Rich Composer
+              </button>
+              <button type="button" role="tab" aria-selected="false" data-shot-dark="table-view-dark.png" data-shot-light="deep-thread-light.png" data-url="news.ycombinator.com/news?p=2" data-caption="Switch between List, Table (custom columns), and Compact views.">
+                <span class="tab-dot"></span>Table & Deep Threads
+              </button>
+            </div>
+
+            <div class="stage-perspective" id="stageTilt">
+              <div class="browser-frame" id="browserFrame">
+                <div class="browser-sheen" aria-hidden="true"></div>
+                <div class="browser-chrome">
+                  <div class="browser-dots" aria-hidden="true">
+                    <span></span><span></span><span></span>
+                  </div>
+                  <div class="browser-url">
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                      <rect x="4" y="11" width="16" height="10" rx="2" /><path d="M8 11V7a4 4 0 1 1 8 0v4" />
+                    </svg>
+                    <span id="stageUrl">news.ycombinator.com/news</span>
+                  </div>
+                  <div class="browser-ext-pill" title="Margin active on this tab">
+                    <img src="icon.png" alt="" width="14" height="14" />
+                    <span>Margin</span>
+                  </div>
+                </div>
+                <div class="browser-viewport">
+                  <img
+                    id="stageImg"
+                    src="screenshots/comments-dark.png"
+                    width="1280"
+                    height="1000"
+                    alt="Margin for Hacker News interface preview"
+                    decoding="async"
+                  />
+                </div>
+              </div>
+
+              <!-- Subtle floating status chips around the stage -->
+              <div class="float-chip float-chip-left" aria-hidden="true">
+                <span class="float-chip-rails">
+                  <i style="background:var(--hue-1)"></i>
+                  <i style="background:var(--hue-2)"></i>
+                  <i style="background:var(--hue-3)"></i>
+                  <i style="background:var(--hue-4)"></i>
+                  <i style="background:var(--hue-5)"></i>
+                  <i style="background:var(--hue-6)"></i>
+                </span>
+                <span>6-depth rainbow rails</span>
+              </div>
+              <div class="float-chip float-chip-right" aria-hidden="true">
+                <kbd>Shift</kbd><kbd>L</kbd>
+                <span>Links digest</span>
+              </div>
+            </div>
+
+            <p class="stage-caption" id="stageCaption">Front page & threads with balanced spacing and zero visual clutter.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- METRIC STRIP -->
+      <section class="metrics-band">
+        <div class="wrap">
+          <div class="metrics-grid reveal">
+            <div class="metric-item">
+              <strong class="metric-val" data-count="6">6</strong>
+              <span class="metric-label">Hand-tuned themes</span>
+            </div>
+            <div class="metric-item">
+              <strong class="metric-val" data-count="0">0</strong>
+              <span class="metric-label">Trackers or accounts</span>
+            </div>
+            <div class="metric-item">
+              <strong class="metric-val" data-suffix=" KB" data-count="97">97 KB</strong>
+              <span class="metric-label">Total zipped bundle</span>
+            </div>
+            <div class="metric-item">
+              <strong class="metric-val" data-suffix="%" data-count="100">100%</strong>
+              <span class="metric-label">Local browser storage</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- INTERACTIVE BENTO FEATURE PLAYGROUND -->
+      <section class="section" id="features">
+        <div class="wrap">
+          <div class="section-head reveal">
+            <span class="eyebrow">Interactive Playground</span>
+            <h2>Every feature is alive.<br />Try them right here.</h2>
+            <p>These cards aren't static screenshots. Hover rails, collapse branches, filter links, format a comment, or clear your inbox — built with Margin's exact colors and physics.</p>
+          </div>
+
+          <div class="bento" id="bentoGrid">
+            <!-- CARD 1: Live Collapsible Thread with Rainbow / Accent / Mono rails -->
+            <article class="bento-card bento-wide spotlight reveal" style="--d:0ms">
+              <div class="card-head">
+                <div>
+                  <div class="card-kicker">
+                    <span class="kicker-dot" style="background:var(--hue-1)"></span>
+                    <span>Comment Threads</span>
+                  </div>
+                  <h3>Follow 500-comment discussions without losing your place.</h3>
+                  <p>Hover any rail to light up its branch. Click to collapse with a one-line preview. Deep replies cap indent at 6 levels and show who they answer.</p>
+                </div>
+                <div class="seg-control" id="railSeg" role="radiogroup" aria-label="Thread rail color mode">
+                  <div class="seg-thumb" aria-hidden="true"></div>
+                  <button type="button" role="radio" aria-checked="true" data-lines="rainbow">Rainbow</button>
+                  <button type="button" role="radio" aria-checked="false" data-lines="accent">Accent</button>
+                  <button type="button" role="radio" aria-checked="false" data-lines="mono">Mono</button>
+                </div>
+              </div>
+              <div class="live-surface thread-playground" id="demoThread"></div>
+            </article>
+
+            <!-- CARD 2: Live Links Digest -->
+            <article class="bento-card bento-half spotlight reveal" style="--d:80ms">
+              <div class="card-head-compact">
+                <div class="card-kicker">
+                  <kbd>Shift L</kbd>
+                  <span>Thread Links Digest</span>
+                </div>
+                <h3>Every link in a thread, deduplicated.</h3>
+                <p>Filter citations by type, jump directly into collapsed branches, or export the digest to Markdown.</p>
+              </div>
+              <div class="live-surface links-demo">
+                <div class="links-bar">
+                  <div class="chip-row" id="linkChips" role="radiogroup" aria-label="Filter thread links">
+                    <button type="button" class="chip is-active" data-kind="all" role="radio" aria-checked="true">All <span>5</span></button>
+                    <button type="button" class="chip" data-kind="code" role="radio" aria-checked="false">Code <span>2</span></button>
+                    <button type="button" class="chip" data-kind="paper" role="radio" aria-checked="false">Papers <span>1</span></button>
+                    <button type="button" class="chip" data-kind="wiki" role="radio" aria-checked="false">Wiki <span>1</span></button>
+                    <button type="button" class="chip" data-kind="archive" role="radio" aria-checked="false">Archive <span>1</span></button>
+                  </div>
+                  <button type="button" class="copy-md-btn" id="copyMdBtn">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <rect x="9" y="9" width="13" height="13" rx="2" /><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                    </svg>
+                    <span>Copy MD</span>
+                  </button>
+                </div>
+                <ul class="links-list" id="linksList"></ul>
+              </div>
+            </article>
+
+            <!-- CARD 3: Live Rich Composer + HN Preview -->
+            <article class="bento-card bento-half spotlight reveal" style="--d:140ms">
+              <div class="card-head-compact">
+                <div class="card-kicker">
+                  <kbd>Shift R</kbd>
+                  <span>Rich Comment Composer</span>
+                </div>
+                <h3>Write, preview, edit, and delete inline.</h3>
+                <p>HN-accurate formatting toolbar, live preview tab, and automatic local draft recovery.</p>
+              </div>
+              <div class="live-surface composer-demo">
+                <div class="composer-top">
+                  <div class="composer-tabs" role="tablist">
+                    <button type="button" class="comp-tab is-active" data-comp-tab="write" role="tab" aria-selected="true">Write</button>
+                    <button type="button" class="comp-tab" data-comp-tab="preview" role="tab" aria-selected="false">Preview</button>
+                  </div>
+                  <div class="composer-tools" aria-label="Formatting buttons">
+                    <button type="button" class="tool-btn" data-fmt="italic" title="Italic (*text*)"><em>I</em></button>
+                    <button type="button" class="tool-btn" data-fmt="code" title="2-space code block">&lt;/&gt;</button>
+                    <button type="button" class="tool-btn" data-fmt="quote" title="Quote (> text)">“”</button>
+                  </div>
+                </div>
+                <textarea id="composerInput" class="composer-ta" rows="5" spellcheck="false">&gt; Threads cap indentation at 6 levels.
+
+This makes *deep* discussions actually readable:
+
+  const depth = Math.min(level, 6);</textarea>
+                <div id="composerPreview" class="composer-preview" hidden></div>
+                <div class="composer-foot">
+                  <span class="draft-status" id="draftStatus">Draft saved locally</span>
+                  <span class="composer-fake-btn">Reply</span>
+                </div>
+              </div>
+            </article>
+
+            <!-- CARD 4: Live Reply Inbox -->
+            <article class="bento-card bento-third spotlight reveal" style="--d:60ms">
+              <div class="card-head-compact">
+                <div class="card-kicker">
+                  <span class="inbox-bell" id="inboxBell" aria-hidden="true">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" /><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
+                    </svg>
+                  </span>
+                  <span>Reply Inbox</span>
+                  <span class="unread-pill" id="unreadBadge">2</span>
+                </div>
+                <h3>Never miss a reply.</h3>
+                <p>Tracks direct replies with parent context and marks them read as you visit.</p>
+              </div>
+              <div class="live-surface inbox-demo">
+                <ul class="inbox-list" id="inboxList"></ul>
+                <button type="button" class="inbox-reset" id="inboxReset" hidden>Restore demo replies</button>
+              </div>
+            </article>
+
+            <!-- CARD 5: Live Command Palette Preview -->
+            <article class="bento-card bento-third spotlight reveal" style="--d:120ms">
+              <div class="card-head-compact">
+                <div class="card-kicker">
+                  <kbd>Ctrl K</kbd>
+                  <span>Command Palette</span>
+                </div>
+                <h3>Jump anywhere in two keystrokes.</h3>
+                <p>Type <code>yesterday</code>, <code>@dang</code>, <code>site:github.com</code>, or switch themes on the fly.</p>
+              </div>
+              <div class="live-surface palette-mini">
+                <button type="button" class="palette-mini-trigger" id="miniPaletteTrigger">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" />
+                  </svg>
+                  <span class="typewriter" id="paletteTypewriter">Try yesterday, @dang, site:lwn.net…</span>
+                </button>
+                <div class="palette-mini-rows">
+                  <button type="button" class="pm-row" data-quick-cmd="theme-light">
+                    <span>Switch theme → Light</span><kbd>T</kbd>
+                  </button>
+                  <button type="button" class="pm-row" data-quick-cmd="theme-classic">
+                    <span>Switch theme → Classic HN</span><kbd>C</kbd>
+                  </button>
+                  <button type="button" class="pm-row" data-quick-cmd="open-palette">
+                    <span>Open full command palette</span><kbd>Ctrl K</kbd>
+                  </button>
+                </div>
+              </div>
+            </article>
+
+            <!-- CARD 6: Live Reading & Layout Controls -->
+            <article class="bento-card bento-third spotlight reveal" style="--d:180ms">
+              <div class="card-head-compact">
+                <div class="card-kicker">
+                  <span class="kicker-dot" style="background:var(--accent)"></span>
+                  <span>Typography & Views</span>
+                </div>
+                <h3>Tune type, width, and density.</h3>
+                <p>Sans, Serif, or Mono. List, Compact, or Table view. Works on page 2 and every <code>?next=</code> page.</p>
+              </div>
+              <div class="live-surface typo-demo">
+                <div class="typo-controls">
+                  <div class="mini-seg" id="fontSeg" role="radiogroup" aria-label="Preview font family">
+                    <button type="button" class="is-active" data-font="sans" role="radio" aria-checked="true">Sans</button>
+                    <button type="button" data-font="serif" role="radio" aria-checked="false">Serif</button>
+                    <button type="button" data-font="mono" role="radio" aria-checked="false">Mono</button>
+                  </div>
+                  <div class="mini-seg" id="viewSeg" role="radiogroup" aria-label="Preview layout density">
+                    <button type="button" class="is-active" data-view="list" role="radio" aria-checked="true">List</button>
+                    <button type="button" data-view="compact" role="radio" aria-checked="false">Compact</button>
+                  </div>
+                </div>
+                <div class="typo-preview" id="typoPreview" data-font="sans" data-view="list">
+                  <div class="tp-story">
+                    <span class="tp-rank">1</span>
+                    <span class="tp-arrow">▲</span>
+                    <div>
+                      <div class="tp-title">Show HN: Margin — calm, readable redesign of Hacker News <span class="tp-host">github.com</span></div>
+                      <div class="tp-meta">421 points · by voidwright07 · 3 hours ago · 78 comments</div>
+                    </div>
+                  </div>
+                  <div class="tp-story">
+                    <span class="tp-rank">2</span>
+                    <span class="tp-arrow">▲</span>
+                    <div>
+                      <div class="tp-title">How SQLite is tested across millions of edge cases <span class="tp-host">sqlite.org</span></div>
+                      <div class="tp-meta">364 points · by skittleson · 4 hours ago · 147 comments</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- LIVE 6-THEME MORPH SHOWCASE -->
+      <section class="section" id="themes">
+        <div class="wrap">
+          <div class="section-head reveal">
+            <span class="eyebrow">Exact Margin Palettes</span>
+            <h2>Six themes.<br />Click one to transform this page.</h2>
+            <p>Every palette below is pulled directly from Margin's <code>tokens.css</code> — from crisp neutral paper and HN's iconic beige classic to dusk slate and true OLED black.</p>
+          </div>
+
+          <div class="theme-cards reveal" id="themeCards" role="radiogroup" aria-label="Choose Margin theme">
+            <button type="button" class="theme-card" data-theme="light" role="radio" aria-checked="false"
+              style="--tc-bg:#ffffff;--tc-soft:#f6f7f8;--tc-ink:#17191c;--tc-muted:#6b7079;--tc-rule:#e8e9ec;--tc-ac:#ff6600">
+              <div class="tc-preview">
+                <div class="tc-bar"><i></i><span>Hacker News</span></div>
+                <div class="tc-lines"><b></b><s></s><s class="short"></s></div>
+              </div>
+              <div class="tc-meta">
+                <strong>Light</strong>
+                <code>#ffffff · #ff6600</code>
+              </div>
+            </button>
+
+            <button type="button" class="theme-card" data-theme="classic" role="radio" aria-checked="false"
+              style="--tc-bg:#f6f6ef;--tc-soft:#eeeee3;--tc-ink:#111111;--tc-muted:#74746c;--tc-rule:#e2e2d6;--tc-ac:#ff6600">
+              <div class="tc-preview">
+                <div class="tc-bar"><i></i><span>Hacker News</span></div>
+                <div class="tc-lines"><b></b><s></s><s class="short"></s></div>
+              </div>
+              <div class="tc-meta">
+                <strong>Classic</strong>
+                <code>#f6f6ef · #ff6600</code>
+              </div>
+            </button>
+
+            <button type="button" class="theme-card" data-theme="slate" role="radio" aria-checked="false"
+              style="--tc-bg:#1d2330;--tc-soft:#242b3a;--tc-ink:#e8ecf2;--tc-muted:#929cb0;--tc-rule:#2f3748;--tc-ac:#ff8a3d">
+              <div class="tc-preview">
+                <div class="tc-bar"><i></i><span>Hacker News</span></div>
+                <div class="tc-lines"><b></b><s></s><s class="short"></s></div>
+              </div>
+              <div class="tc-meta">
+                <strong>Slate</strong>
+                <code>#1d2330 · #ff8a3d</code>
+              </div>
+            </button>
+
+            <button type="button" class="theme-card is-active" data-theme="dark" role="radio" aria-checked="true"
+              style="--tc-bg:#131417;--tc-soft:#1a1c20;--tc-ink:#ececee;--tc-muted:#8f939c;--tc-rule:#26282e;--tc-ac:#ff7a26">
+              <div class="tc-preview">
+                <div class="tc-bar"><i></i><span>Hacker News</span></div>
+                <div class="tc-lines"><b></b><s></s><s class="short"></s></div>
+              </div>
+              <div class="tc-meta">
+                <strong>Dark</strong>
+                <code>#131417 · #ff7a26</code>
+              </div>
+            </button>
+
+            <button type="button" class="theme-card" data-theme="black" role="radio" aria-checked="false"
+              style="--tc-bg:#000000;--tc-soft:#0b0b0c;--tc-ink:#e6e6e6;--tc-muted:#8a8a8f;--tc-rule:#1c1c1f;--tc-ac:#ff7a1a">
+              <div class="tc-preview">
+                <div class="tc-bar"><i></i><span>Hacker News</span></div>
+                <div class="tc-lines"><b></b><s></s><s class="short"></s></div>
+              </div>
+              <div class="tc-meta">
+                <strong>Black (OLED)</strong>
+                <code>#000000 · #ff7a1a</code>
+              </div>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- INTERACTIVE KEYBOARD SHORTCUT DECK -->
+      <section class="section" id="shortcuts">
+        <div class="wrap">
+          <div class="section-head reveal">
+            <span class="eyebrow">Keyboard First</span>
+            <h2>Hands stay on the keyboard.</h2>
+            <p>Press any of these keys right now on your real keyboard (or click a keycap) to feel how fast Margin moves across stories and threads.</p>
+          </div>
+
+          <div class="kbd-deck spotlight reveal" id="kbdDeck">
+            <div class="kbd-grid">
+              <button type="button" class="keycap" data-key="k" data-desc="Previous story or comment">
+                <span class="key-top">k</span><span class="key-sub">Previous</span>
+              </button>
+              <button type="button" class="keycap" data-key="j" data-desc="Next story or comment">
+                <span class="key-top">j</span><span class="key-sub">Next</span>
+              </button>
+              <button type="button" class="keycap" data-key="x" data-desc="Collapse or expand branch">
+                <span class="key-top">x</span><span class="key-sub">Collapse</span>
+              </button>
+              <button type="button" class="keycap" data-key="n" data-desc="Jump to next new comment since last visit">
+                <span class="key-top">n</span><span class="key-sub">Next new</span>
+              </button>
+              <button type="button" class="keycap" data-key="o" data-desc="Open focused story link">
+                <span class="key-top">o</span><span class="key-sub">Open link</span>
+              </button>
+              <button type="button" class="keycap" data-key="c" data-desc="Open comments page">
+                <span class="key-top">c</span><span class="key-sub">Comments</span>
+              </button>
+              <button type="button" class="keycap" data-key="u" data-desc="Upvote focused story or comment">
+                <span class="key-top">u</span><span class="key-sub">Upvote</span>
+              </button>
+              <button type="button" class="keycap" data-key="b" data-desc="Bookmark to local library">
+                <span class="key-top">b</span><span class="key-sub">Bookmark</span>
+              </button>
+              <button type="button" class="keycap" data-key="/" data-desc="Focus integrated Algolia HN search">
+                <span class="key-top">/</span><span class="key-sub">Search</span>
+              </button>
+              <button type="button" class="keycap keycap-accent" data-key="l" data-desc="Shift+L opens Thread Links Digest · l opens Library">
+                <span class="key-top">L</span><span class="key-sub">Links / Lib</span>
+              </button>
+              <button type="button" class="keycap keycap-accent" data-key="r" data-desc="Shift+R opens inline rich composer · r jumps to root">
+                <span class="key-top">R</span><span class="key-sub">Reply / Root</span>
+              </button>
+              <button type="button" class="keycap" data-key="?" data-desc="Show full keyboard shortcut cheatsheet">
+                <span class="key-top">?</span><span class="key-sub">All keys</span>
+              </button>
+            </div>
+            <div class="kbd-readout" id="kbdReadout">
+              <span class="readout-dot"></span>
+              <span id="kbdReadoutText">Press a key on your keyboard or click any keycap above.</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- PRIVACY + EVERYTHING ELSE -->
+      <section class="section" id="privacy">
+        <div class="wrap">
+          <div class="privacy-grid">
+            <div class="privacy-card spotlight reveal">
+              <span class="eyebrow">Privacy by design</span>
+              <h2>Zero backend.<br />Zero telemetry.</h2>
+              <p>Margin asks for just two browser permissions: <code>storage</code> for your local settings & library, and <code>news.ycombinator.com</code> to redesign the pages you open. No analytics, no sign-in, no sync server.</p>
+              <ul class="check-list">
+                <li><strong>One-file JSON backup</strong> for bookmarks, highlights, and reading history.</li>
+                <li><strong>One-click escape hatch</strong> back to classic Hacker News anytime.</li>
+                <li><strong>Duplicate-URL pre-check</strong> on <code>/submit</code> via Algolia HN API.</li>
+                <li><strong>Infinite scroll</strong> with Back-button scroll restoration and rate-limit safety.</li>
+              </ul>
+            </div>
+
+            <div class="install-card spotlight reveal" id="install" style="--d:100ms">
+              <span class="eyebrow">Install Margin 0.3.0</span>
+              <h2>Ready in 30 seconds.</h2>
+              <p>Works on Chrome, Edge, Brave, Arc, Vivaldi, and Firefox. Free forever under the MIT license.</p>
+
+              <div class="install-buttons">
+                <a class="btn btn-primary btn-lg magnetic" href="https://github.com/voidwright07/margin/releases/latest" target="_blank" rel="noopener">
+                  <span>Download Latest Release</span>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M12 3v12" /><path d="m7 10 5 5 5-5" /><path d="M5 20h14" />
+                  </svg>
+                </a>
+                <a class="btn btn-ghost btn-lg magnetic" href="https://github.com/voidwright07/margin" target="_blank" rel="noopener">
+                  <span>View Source on GitHub</span>
+                </a>
+              </div>
+
+              <div class="code-box">
+                <div class="code-box-head">
+                  <span>Build from source</span>
+                  <button type="button" class="copy-cmd-btn" id="copyBuildBtn">Copy</button>
+                </div>
+                <pre><code id="buildCmd">git clone https://github.com/voidwright07/margin.git
+cd margin &amp;&amp; pnpm install &amp;&amp; pnpm build</code></pre>
+              </div>
+              <p class="install-note">Outputs <code>.output/chrome-mv3</code> and <code>.output/firefox-mv3</code>.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <div class="wrap footer-inner">
+        <div class="footer-brand">
+          <img src="icon.png" alt="" width="20" height="20" />
+          <span>Margin for Hacker News</span>
+          <span class="footer-sep">·</span>
+          <span class="footer-muted">MIT License</span>
+        </div>
+        <div class="footer-links">
+          <a href="https://github.com/voidwright07/margin" target="_blank" rel="noopener">GitHub</a>
+          <a href="https://github.com/voidwright07/margin/releases" target="_blank" rel="noopener">Releases</a>
+          <a href="https://github.com/voidwright07/margin/issues" target="_blank" rel="noopener">Issues</a>
+          <span class="footer-muted">Independent project · Not affiliated with Y Combinator</span>
+        </div>
+      </div>
+    </footer>
+
+    <!-- REAL INTERACTIVE COMMAND PALETTE MODAL (Ctrl+K / Cmd+K) -->
+    <div class="pal-backdrop" id="palBackdrop" hidden>
+      <div class="pal-dialog" role="dialog" aria-modal="true" aria-label="Interactive Command Palette">
+        <div class="pal-input-row">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" />
+          </svg>
+          <input id="palInput" type="text" placeholder="Jump to section, switch theme (light, classic, slate, dark, black)…" autocomplete="off" spellcheck="false" />
+          <kbd>Esc</kbd>
+        </div>
+        <ul class="pal-list" id="palList" role="listbox"></ul>
+        <div class="pal-foot">
+          <span><kbd>↑</kbd> <kbd>↓</kbd> move &nbsp; <kbd>↵</kbd> run</span>
+          <span>Live demo of Margin's <code>Ctrl+K</code> palette</span>
+        </div>
+      </div>
+    </div>
+
+    <script src="landing.js" defer></script>
+  </body>
+</html>

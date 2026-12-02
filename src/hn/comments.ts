@@ -1,6 +1,6 @@
 import { collectActions, COMMENT_ACTIONS } from './actions';
 import { ageOf, idFromHref, text, userOf } from './dom';
-import { moreOf, parseMeta } from './meta';
+import { moreOf, parseHeading, parseMeta } from './meta';
 import type { Comment, Page } from './types';
 
 type CommentRow = Omit<Comment, 'parentId'> & { parentLink: number | null };
@@ -59,4 +59,5 @@ export const parseComments = (doc: Document, url: URL): Page => ({
   meta: parseMeta(doc, url),
   comments: resolveThread(commentRows(doc).map((r) => parseCommentRow(r, doc)), null),
   more: moreOf(doc),
+  heading: parseHeading(doc),
 });

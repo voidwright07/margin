@@ -12,6 +12,8 @@ export type ThreadFilterContext = {
   newIds: ReadonlySet<number>;
   savedIds: ReadonlySet<number>;
   highlightedIds: ReadonlySet<number>;
+  /** Comments posted during this session always remain visible under any active filter. */
+  pinnedIds?: ReadonlySet<number>;
 };
 
 export type ThreadFilterCounts = {
@@ -78,8 +80,9 @@ export const applyThreadFilter = (
 
   for (const c of comments) {
     stack.length = c.depth;
-    if (commentMatchesFilter(c, filter, ctx)) {
-      matched.add(c.id);
+    const isMatch = commentMatchesFilter(c, filter, ctx);
+    if (isMatch || ctx.pinnedIds?.has(c.id)) {
+      if (isMatch) matched.add(c.id);
       keep.add(c.id);
       for (const anc of stack) keep.add(anc);
     }
@@ -107,4 +110,69 @@ export const stepFilterMatch = (
   if (cur < 0) return { id: matchedIds[0]!, pos: 1, total };
   const next = (cur + dir + total) % total;
   return { id: matchedIds[next]!, pos: next + 1, total };
+};
+
+/**
+ * Surface the logged-in user's own comments to the top of the thread while keeping every parent-child
+ * subtree intact. Among siblings at any depth:
+ *   0. Fresh inline replies in `inPlaceIds` (placed directly beneath their parent)
+ *   1. Subtrees rooted at a comment authored by `me`
+ *   2. Subtrees containing a nested reply authored by `me` (excluding `inPlaceIds`)
+ *   3. All other subtrees
+ * Relative order within each tier is preserved.
+ *
+ * Passing `inPlaceIds` keeps newly posted inline replies immediately under their parent without hoisting
+ * ancestor threads out from under the reader's viewport.
+ */
+export const surfaceOwnComments = (
+  comments: readonly Comment[],
+  me: string | null | undefined,
+  inPlaceIds?: ReadonlySet<number>,
+): Comment[] => {
+  if (!me || comments.length === 0) return comments as Comment[];
+  if (!comments.some((c) => !c.deleted && c.by === me)) return comments as Comment[];
+
+  type Node = { comment: Comment; children: Node[]; isMe: boolean; inPlace: boolean; hasHoistedMe: boolean; hasAnyMe: boolean };
+  const roots: Node[] = [];
+  const stack: Node[] = [];
+
+  for (const comment of comments) {
+    const isMe = !comment.deleted && comment.by === me;
+    const inPlace = isMe && (inPlaceIds?.has(comment.id) ?? false);
+    const node: Node = { comment, children: [], isMe, inPlace, hasHoistedMe: isMe && !inPlace, hasAnyMe: isMe };
+    while (stack.length > 0 && stack[stack.length - 1]!.comment.depth >= comment.depth) {
+      stack.pop();
+    }
+    if (stack.length === 0) {
+      roots.push(node);
+    } else {
+      stack[stack.length - 1]!.children.push(node);
+    }
+    if (isMe) {
+      for (const anc of stack) {
+        anc.hasAnyMe = true;
+        if (!inPlace) anc.hasHoistedMe = true;
+      }
+    }
+    stack.push(node);
+  }
+
+  const rank = (n: Node) => (n.inPlace ? 0 : n.isMe ? 1 : n.hasHoistedMe ? 2 : 3);
+  const sortNodes = (list: Node[]) => {
+    if (list.length > 1) list.sort((a, b) => rank(a) - rank(b));
+    for (const n of list) {
+      if (n.hasAnyMe && n.children.length > 0) sortNodes(n.children);
+    }
+  };
+  sortNodes(roots);
+
+  const out: Comment[] = [];
+  const flatten = (list: Node[]) => {
+    for (const n of list) {
+      out.push(n.comment);
+      if (n.children.length > 0) flatten(n.children);
+    }
+  };
+  flatten(roots);
+  return out;
 };

@@ -1364,6 +1364,113 @@ await check('hash jump auto-expands collapsed ancestors and focuses the target c
   assert.equal(await page.$('.mg-drawer'), null);
 });
 
+await check('highlights the logged-in user comments subtly like OP comments', async () => {
+  await resetStorage();
+  await open('item?id=9100');
+
+  assert.ok(await page.$('[id="9102"].mg-c.is-me'), 'viewer comment has .is-me');
+  assert.ok(await page.$('[id="9102"] .mg-user.is-me'), 'viewer username link has .is-me');
+  assert.equal(await page.$eval('[id="9102"] .mg-me', (el) => el.textContent), 'you');
+  const meBg = await page.$eval('[id="9102"] > .mg-c-main', (el) => getComputedStyle(el).backgroundColor);
+  const otherBg = await page.$eval('[id="9101"] > .mg-c-main', (el) => getComputedStyle(el).backgroundColor);
+  assert.notEqual(meBg, otherBg, 'viewer comment has a distinct subtle background tint');
+
+  assert.equal(await page.$('[id="9101"].is-me'), null, 'other user comment is not marked .is-me');
+  assert.equal(await page.$('[id="9103"].is-me'), null, 'deleted comment is not marked .is-me');
+  assert.equal(await page.$('[id="9104"].is-me'), null, 'other dead comment is not marked .is-me');
+
+  // When the viewer is also the story OP, both badges appear and OP styling takes precedence.
+  const viewerAsOp = fixture('synthetic/item-loggedin.html')
+    .toString('utf8')
+    .replace('by <a href="user?id=bob" class="hnuser">bob</a>', 'by <a href="user?id=margintest" class="hnuser">margintest</a>');
+  overrides.set('item?id=9100', { body: viewerAsOp });
+  await open('item?id=9100');
+  assert.ok(await page.$('[id="9102"].mg-c.is-op.is-me'), 'viewer-as-OP comment has both .is-op and .is-me');
+  assert.equal(await page.$eval('[id="9102"] .mg-op', (el) => el.textContent), 'OP');
+  assert.equal(await page.$eval('[id="9102"] .mg-me', (el) => el.textContent), 'you');
+  const opAndMeBg = await page.$eval('[id="9102"] > .mg-c-main', (el) => getComputedStyle(el).backgroundColor);
+  assert.notEqual(opAndMeBg, meBg, 'OP accent tint takes precedence when viewer is also OP');
+});
+
+await check('submitting a comment shows a confirmation toast and surfaces user comments to the top', async () => {
+  await resetStorage();
+  const baseHtml = fixture('synthetic/item-loggedin.html').toString('utf8');
+  const newTopComment = `<tr class="athing comtr" id="9105"><td><table border="0"><tr><td class="ind" indent="0"><img src="s.gif" height="1" width="0"></td><td valign="top" class="votelinks"><center></center></td><td class="default"><div style="margin-top:2px; margin-bottom:-10px;"><span class="comhead"><a href="user?id=margintest" class="hnuser">margintest</a> <span class="age" title="2026-11-10T12:00:00 1762776000"><a href="item?id=9105">0 minutes ago</a></span><span class="navs"> <a class="togg clicky" id="9105" n="1" href="javascript:void(0)">[-]</a></span></span></div><br><div class="comment"><div class="commtext c00">Freshly posted comment in the middle of HN HTML.</div><div class="reply"></div></div></td></tr></table></td></tr>`;
+  // Insert the viewer's new top-level comment at the very end of HN's comment table.
+  replyResponse = baseHtml.replace('</table><br><a href="item?id=9100&amp;p=2"', `${newTopComment}\n</table><br><a href="item?id=9100&amp;p=2"`);
+
+  await open('item?id=9100');
+  await page.type('.mg-root-composer textarea', 'Freshly posted comment in the middle of HN HTML.');
+  await page.click('.mg-root-composer button[type="submit"]');
+  await page.waitForSelector('.mg-toast', { timeout: 3000 });
+  assert.equal(await page.$eval('.mg-toast', (el) => el.textContent), 'Comment posted.');
+  await page.waitForSelector('[id="9105"]');
+  const firstId = await page.$eval('.mg-thread .mg-c', (el) => el.id);
+  assert.equal(firstId, '9105', 'viewer top-level comment surfaces to the very top of the thread');
+});
+
+await check('deep inline reply stays in place without shifting the page or losing the new comment', async () => {
+  await resetStorage();
+  const row = (id, indent, user, body) =>
+    `<tr class="athing comtr" id="${id}"><td><table border="0"><tr><td class="ind" indent="${indent}"><img src="s.gif" height="1" width="${indent * 40}"></td><td valign="top" class="votelinks"><center></center></td><td class="default"><div style="margin-top:2px; margin-bottom:-10px;"><span class="comhead"><a href="user?id=${user}" class="hnuser">${user}</a> <span class="age" title="2026-11-10T12:00:00 1762776000"><a href="item?id=${id}">1 hour ago</a></span><span class="navs"> <a class="togg clicky" id="${id}" n="1" href="javascript:void(0)">[-]</a></span></span></div><br><div class="comment"><div class="commtext c00">${body}</div><div class="reply"><p><font size="1"><u><a href="reply?id=${id}&amp;goto=item%3Fid%3D9200%23${id}" rel="nofollow">reply</a></u></font></div></div></td></tr></table></td></tr>`;
+  const filler = Array.from({ length: 12 }, (_, i) =>
+    row(9201 + i, 0, `user${i}`, `Filler top-level thread ${i} with enough text to push the target thread well below the fold. `.repeat(5)),
+  ).join('\n');
+  const deepThread = [
+    row(9250, 0, 'rooter', 'Deep thread root comment.'),
+    row(9251, 1, 'branch1', 'First nested level.'),
+    row(9252, 2, 'branch2', 'Second nested level.'),
+    row(9253, 3, 'targetuser', 'Target deep comment that we are replying to.'),
+    row(9254, 4, 'earlier', 'An existing sibling reply to the target comment.'),
+  ].join('\n');
+  const wrap = (rows) =>
+    fixture('synthetic/item-loggedin.html')
+      .toString('utf8')
+      .replaceAll('9100', '9200')
+      .replace(/<table border="0" class="comment-tree">[\s\S]*?<\/table><br><a href="item\?id=9200&amp;p=2"/, `<table border="0" class="comment-tree">${rows}</table><br><a href="item?id=9200&amp;p=2"`);
+
+  overrides.set('item?id=9200', { body: wrap(`${filler}\n${deepThread}`) });
+  // Simulate live HN activity: another user posted a brand-new tall comment ABOVE the deep thread while we were typing,
+  // and HN placed our new reply at the end of the target comment's children.
+  const newAbove = row(9298, 0, 'newcomer', 'New comment posted higher up while typing. '.repeat(12));
+  const myReply = row(9299, 4, 'margintest', 'My deep inline reply.');
+  replyResponse = wrap(`${newAbove}\n${filler}\n${deepThread}\n${myReply}`);
+
+  // Start with a hash pointing to an earlier comment to verify posting does not jump back to the old hash.
+  await open('item?id=9200#9201');
+  await sleep(150);
+
+  // Scroll down to the deep target comment and open its inline reply box.
+  await page.evaluate(() => {
+    document.getElementById('9253')?.scrollIntoView({ block: 'center', behavior: 'instant' });
+  });
+  await page.click('[id="9253"] [data-mg-reply]');
+  await page.type('[id="9253"] textarea', 'My deep inline reply.');
+  const parentTopBefore = await page.$eval('[id="9253"]', (el) => el.getBoundingClientRect().top);
+
+  await page.click('[id="9253"] button[type="submit"]');
+  await page.waitForSelector('[id="9299"]', { timeout: 3000 });
+  await sleep(250);
+
+  // 1. Ancestor thread stayed in place instead of jumping to the top of the page.
+  const firstId = await page.$eval('.mg-thread .mg-c', (el) => el.id);
+  assert.equal(firstId, '9298', 'deep inline reply does not hoist its ancestor thread to the top of the page');
+
+  // 2. New reply appears immediately after its parent (ahead of existing sibling 9254) and is focused.
+  const nextAfterParent = await page.$eval('[id="9253"]', (el) => el.nextElementSibling?.id);
+  assert.equal(nextAfterParent, '9299', 'fresh inline reply appears directly beneath its parent');
+  assert.ok(await page.$('[id="9299"].is-me[data-mg-focused]'), 'fresh inline reply is highlighted and focused');
+
+  // 3. Viewport stayed anchored to the parent comment and the new reply is visible on screen.
+  const geom = await page.evaluate(() => {
+    const parent = document.getElementById('9253').getBoundingClientRect();
+    const reply = document.getElementById('9299').getBoundingClientRect();
+    return { parentTop: parent.top, replyTop: reply.top, replyBottom: reply.bottom, vh: window.innerHeight };
+  });
+  assert.ok(Math.abs(geom.parentTop - parentTopBefore) < 80, `parent comment stayed anchored (before=${Math.round(parentTopBefore)}, after=${Math.round(geom.parentTop)})`);
+  assert.ok(geom.replyTop >= 0 && geom.replyBottom <= geom.vh, `new reply is visible in viewport (${Math.round(geom.replyTop)}..${Math.round(geom.replyBottom)} in 0..${geom.vh})`);
+});
+
 for (const [status, line] of results) console.log(`${status.padEnd(4)} ${line}`);
 const relevant = warnings.filter((w) => !w.includes('Failed to load resource'));
 if (relevant.length) console.log('page warnings:', relevant);

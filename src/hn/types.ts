@@ -186,11 +186,13 @@ export type SearchResult = {
   pages: number;
 };
 
+export type HeadingPart = { text: string; href?: Href };
+
 export type Page =
-  | { kind: 'stories'; meta: PageMeta; stories: Story[]; more: Href | null; heading: string | null }
+  | { kind: 'stories'; meta: PageMeta; stories: Story[]; more: Href | null; heading: HeadingPart[] | null }
   /** Results are not in HN's DOM; the page carries only the query and the UI loads results from Algolia. */
   | { kind: 'search'; meta: PageMeta; query: SearchQuery }
-  | { kind: 'comments'; meta: PageMeta; comments: Comment[]; more: Href | null }
+  | { kind: 'comments'; meta: PageMeta; comments: Comment[]; more: Href | null; heading: HeadingPart[] | null }
   | {
       kind: 'item';
       meta: PageMeta;

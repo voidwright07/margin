@@ -12,11 +12,13 @@ import { applyHighlights } from './highlight';
 import { detectHiringThread, type HiringKind } from './hiring';
 import { HiringBoard } from './HiringBoard';
 import { IconBriefcase, IconLink, IconUp } from './icons';
+import { focusComment } from './keyboard';
 import { usePanel } from './panels';
 import { CommentView, FOCUS_COMMENT_EVENT, Thread } from './Thread';
 import {
   applyThreadFilter,
   stepFilterMatch,
+  surfaceOwnComments,
   threadFilterCounts,
   type ThreadFilter,
   type ThreadFilterCounts,
@@ -286,6 +288,11 @@ export function ItemView({ page: initial }: { page: ItemPage }) {
   const [threadFilter, setThreadFilter] = useState<ThreadFilter>('all');
   const [jumpId, setJumpId] = useState<number | null>(null);
   const [jumpPos, setJumpPos] = useState<{ pos: number; total: number } | null>(null);
+  // Inline replies posted in this session stay directly beneath their parent instead of hoisting the whole thread.
+  const [inPlaceReplyIds, setInPlaceReplyIds] = useState<ReadonlySet<number>>(() => new Set());
+  // Comments posted in this session always remain visible even when a thread filter is active.
+  const [postedIds, setPostedIds] = useState<ReadonlySet<number>>(() => new Set());
+  const pendingPost = useRef<{ createdId: number | null; parentId: number | null; parentTop: number | null } | null>(null);
   const newTab = useStore((s) => s.settings.openLinksInNewTab);
   const bookmarks = useStore((s) => s.bookmarks);
   const { root, comments, form } = page;
@@ -300,6 +307,10 @@ export function ItemView({ page: initial }: { page: ItemPage }) {
   );
   const newIds = useVisit(root, comments);
   const op = root.type === 'story' ? root.by : null;
+  // HN shows reply forms to logged-out readers too, but posting needs an account; send them to log in instead.
+  const viewer = page.meta.viewer && page.meta.viewer !== 'unknown' ? page.meta.viewer.name : null;
+  const canPost = form !== null && viewer !== null;
+  const orderedComments = useMemo(() => surfaceOwnComments(comments, viewer, inPlaceReplyIds), [comments, viewer, inPlaceReplyIds]);
   const allHighlights = useStore((s) => s.highlights);
   const storyItemId = root.type === 'story' ? root.id : (root.story?.id ?? root.id);
 
@@ -310,18 +321,20 @@ export function ItemView({ page: initial }: { page: ItemPage }) {
         .filter((h) => h.itemId === storyItemId && h.commentId !== null)
         .map((h) => h.commentId as number),
     );
-    return { op, newIds, savedIds, highlightedIds };
-  }, [bookmarks, allHighlights, storyItemId, op, newIds]);
+    return { op, newIds, savedIds, highlightedIds, pinnedIds: postedIds };
+  }, [bookmarks, allHighlights, storyItemId, op, newIds, postedIds]);
 
-  const filterCounts = useMemo(() => threadFilterCounts(comments, filterCtx), [comments, filterCtx]);
+  const filterCounts = useMemo(() => threadFilterCounts(orderedComments, filterCtx), [orderedComments, filterCtx]);
   const filteredThread = useMemo(
-    () => applyThreadFilter(comments, threadFilter, filterCtx),
-    [comments, threadFilter, filterCtx],
+    () => applyThreadFilter(orderedComments, threadFilter, filterCtx),
+    [orderedComments, threadFilter, filterCtx],
   );
-  const matchedSet = useMemo(
-    () => (threadFilter === 'all' ? null : new Set(filteredThread.matchedIds)),
-    [threadFilter, filteredThread.matchedIds],
-  );
+  const matchedSet = useMemo(() => {
+    if (threadFilter === 'all') return null;
+    const set = new Set(filteredThread.matchedIds);
+    for (const id of postedIds) set.add(id);
+    return set;
+  }, [threadFilter, filteredThread.matchedIds, postedIds]);
 
   useEffect(() => {
     if (threadFilter !== 'all' && filterCounts[threadFilter] === 0) setThreadFilter('all');
@@ -401,8 +414,55 @@ export function ItemView({ page: initial }: { page: ItemPage }) {
       }),
     [comments, root, op],
   );
-  // HN shows reply forms to logged-out readers too, but posting needs an account; send them to log in instead.
-  const canPost = form !== null && page.meta.viewer !== null && page.meta.viewer !== 'unknown';
+  const handlePosted = (next: ItemPage, parentId: number | null = null) => {
+    const sameRoot = next.root.id === page.root.id;
+    const nextViewer = next.meta.viewer && next.meta.viewer !== 'unknown' ? next.meta.viewer.name : viewer;
+    const prevIds = new Set(page.comments.map((c) => c.id));
+    const created =
+      sameRoot && nextViewer
+        ? ((parentId !== null
+            ? next.comments.find((c) => !prevIds.has(c.id) && !c.deleted && c.by === nextViewer && c.parentId === parentId)
+            : next.comments.find((c) => !prevIds.has(c.id) && !c.deleted && c.by === nextViewer && c.depth === 0)) ??
+          next.comments.find((c) => !prevIds.has(c.id) && !c.deleted && c.by === nextViewer))
+        : undefined;
+
+    const parentEl = sameRoot && parentId !== null ? document.getElementById(String(parentId)) : null;
+    const parentTop = parentEl ? parentEl.getBoundingClientRect().top : null;
+
+    if (created) {
+      setPostedIds((prev) => new Set([...prev, created.id]));
+      if (parentId !== null) {
+        setInPlaceReplyIds((prev) => new Set([...prev, created.id]));
+      }
+    }
+
+    if (sameRoot && (created || parentId !== null)) {
+      pendingPost.current = { createdId: created?.id ?? null, parentId, parentTop };
+    }
+
+    setPage(next);
+  };
+
+  useLayoutEffect(() => {
+    const pending = pendingPost.current;
+    if (!pending) return;
+    pendingPost.current = null;
+
+    // Keep the parent comment anchored at its exact viewport offset before paint so layout changes
+    // earlier in HN's freshly fetched HTML never shift the reader's position.
+    if (pending.parentId !== null && pending.parentTop !== null) {
+      const parentEl = document.getElementById(String(pending.parentId));
+      if (parentEl) {
+        const delta = parentEl.getBoundingClientRect().top - pending.parentTop;
+        if (Math.abs(delta) > 0.5) window.scrollBy(0, delta);
+      }
+    }
+
+    if (pending.createdId !== null) {
+      focusComment(pending.createdId);
+    }
+  }, [page]);
+
   const rootHighlights = useMemo(() => allHighlights.filter((h) => h.commentId === root.id), [allHighlights, root.id]);
   // Quotes from the story text (no comment id) or from the root comment go in the top box.
   const quotesForRoot = useMemo(() => (id: number | null) => id === null || id === root.id, [root.id]);
@@ -415,6 +475,7 @@ export function ItemView({ page: initial }: { page: ItemPage }) {
           itemId={root.story?.id ?? root.id}
           canQuote={canPost}
           op={null}
+          me={viewer}
           isNew={false}
           showStory
           onToggle={() => {}}
@@ -469,7 +530,7 @@ export function ItemView({ page: initial }: { page: ItemPage }) {
             source={{ form }}
             quotesFor={quotesForRoot}
             submitLabel={root.type === 'story' ? 'Add comment' : 'Reply'}
-            onPosted={setPage}
+            onPosted={handlePosted}
           />
         </div>
       )}
@@ -510,9 +571,10 @@ export function ItemView({ page: initial }: { page: ItemPage }) {
           <Thread
             comments={filteredThread.comments}
             op={op}
+            me={viewer}
             newIds={newIds}
             showStory={false}
-            onPosted={canPost ? setPage : null}
+            onPosted={canPost ? handlePosted : null}
             itemId={storyItemId}
             matchedIds={matchedSet}
           />

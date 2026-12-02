@@ -1,6 +1,6 @@
 import { collectActions, STORY_ACTIONS } from './actions';
 import { ageOf, hrefOf, idFromHref, intIn, text, userOf } from './dom';
-import { moreOf, parseMeta } from './meta';
+import { moreOf, parseHeading, parseMeta } from './meta';
 import type { Href, Page, Story } from './types';
 
 /** Parse one `tr.athing.submission` and the subtext row that follows it. */
@@ -29,14 +29,6 @@ export const parseStoryRow = (row: Element, doc: Document): Story => {
     flagged: marker.includes('[flagged]'),
     actions: collectActions([sub], doc, id, STORY_ACTIONS),
   };
-};
-
-/** Text above the list, such as "Stories from November 1, 2026" on front?day=. */
-const parseHeading = (doc: Document): string | null => {
-  const div = doc.querySelector('#bigbox > td > div');
-  const first = div?.firstChild;
-  const t = first && first.nodeType === 3 ? (first.textContent ?? '').trim() : '';
-  return t || null;
 };
 
 export const parseStories = (doc: Document, url: URL): Page => ({

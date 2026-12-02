@@ -183,6 +183,9 @@ html[data-mg-lines='accent'] .mg-rail[data-level='4'] { --rail-fade: 28%; }
 .mg-thread .mg-c-main {
   --c-pad: var(--rail-w);
 }
+.mg-c-head .mg-user.is-me {
+  background: var(--me-soft);
+}
 .mg-c-head .mg-user.is-op {
   background: var(--accent-soft);
 }
@@ -191,6 +194,9 @@ html[data-mg-lines='accent'] .mg-rail[data-level='4'] { --rail-fade: 28%; }
   cursor: pointer;
 }
 
+.mg-c.is-me:not([data-mg-focused]):not(.is-replying) > .mg-c-main {
+  background: color-mix(in srgb, var(--me) 4%, transparent);
+}
 .mg-c.is-op:not([data-mg-focused]):not(.is-replying) > .mg-c-main {
   background: color-mix(in srgb, var(--accent) 4%, transparent);
 }

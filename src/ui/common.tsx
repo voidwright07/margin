@@ -1,5 +1,5 @@
-import type { ComponentChildren } from 'preact';
-import type { Href, PageMeta } from '../hn/types';
+import { Fragment, type ComponentChildren } from 'preact';
+import type { HeadingPart, Href, PageMeta } from '../hn/types';
 import { isBookmarked, toggleBookmark } from '../store/ops';
 import type { Bookmark } from '../store/schema';
 import { update, useStore } from '../store/store';
@@ -21,9 +21,9 @@ export const ago = (ts: number, now = Date.now()): string => {
   return 'just now';
 };
 
-export function UserLink({ name, op }: { name: string; op?: boolean }) {
+export function UserLink({ name, op, me }: { name: string; op?: boolean; me?: boolean }) {
   return (
-    <a class={`mg-user${op ? ' is-op' : ''}`} href={`user?id=${encodeURIComponent(name)}`} data-mg-user={name}>
+    <a class={`mg-user${op ? ' is-op' : ''}${me ? ' is-me' : ''}`} href={`user?id=${encodeURIComponent(name)}`} data-mg-user={name}>
       {name}
     </a>
   );
@@ -98,5 +98,26 @@ export function PageHead({ title, children }: { title: ComponentChildren; childr
       <h1>{title}</h1>
       {children}
     </div>
+  );
+}
+
+export function PageHeading({ parts, newTab = false }: { parts: HeadingPart[]; newTab?: boolean }) {
+  return (
+    <p class="mg-heading">
+      {parts.map((part, i) => {
+        if (!part.href) return <Fragment key={i}>{part.text}</Fragment>;
+        const external = /^https?:/.test(part.href);
+        return (
+          <a
+            key={i}
+            href={part.href}
+            target={external && newTab ? '_blank' : undefined}
+            rel={external ? 'noopener' : undefined}
+          >
+            {part.text}
+          </a>
+        );
+      })}
+    </p>
   );
 }

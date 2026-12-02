@@ -4,7 +4,7 @@ import { DEFAULT_QUERY, toUrl } from '../search/query';
 import { userBookmark } from '../store/ops';
 import { useStore } from '../store/store';
 import { Adopt } from './Adopt';
-import { BookmarkButton, PageHead, plural, profileTabFor, ProfileTabs } from './common';
+import { BookmarkButton, PageHead, PageHeading, plural, profileTabFor, ProfileTabs } from './common';
 import { FeedTail, PageMark } from './Feed';
 import { SubmitDuplicateCheck } from './SubmitCheck';
 import { Thread } from './Thread';
@@ -21,10 +21,12 @@ const COMMENT_TITLES: Partial<Record<NonNullable<CommentsPage['meta']['section']
 };
 
 export function CommentListing({ page }: { page: CommentsPage }) {
-  const enabled = useStore((s) => s.settings.infiniteScroll);
+  const settings = useStore((s) => s.settings);
+  const enabled = settings.infiniteScroll;
   const control = useListFeed('comments', enabled, page.meta, page.comments, page.more);
   const pages = enabled ? control.feed.pages : control.feed.pages.slice(0, 1);
   const profile = profileTabFor(page.meta);
+  const viewer = page.meta.viewer && page.meta.viewer !== 'unknown' ? page.meta.viewer.name : null;
   const title = page.meta.section ? COMMENT_TITLES[page.meta.section] : undefined;
   return (
     <div class="mg-listing">
@@ -40,14 +42,20 @@ export function CommentListing({ page }: { page: CommentsPage }) {
           <a href={`favorites?id=${profile.id}&comments=t`} class="is-active">Comments</a>
         </nav>
       )}
-      {title && <PageHead title={title} />}
+      {title ? (
+        <PageHead title={title}>
+          {page.heading && <PageHeading parts={page.heading} newTab={settings.openLinksInNewTab} />}
+        </PageHead>
+      ) : (
+        page.heading && <PageHeading parts={page.heading} newTab={settings.openLinksInNewTab} />
+      )}
       {page.comments.length === 0 && pages.length === 1 ? (
         <p class="mg-empty">No comments here yet.</p>
       ) : (
         pages.map((p, i) => (
           <Fragment key={p.href}>
             {enabled && <PageMark page={p} index={i} />}
-            <Thread comments={p.items} op={null} newIds={NO_NEW} showStory onPosted={null} itemId={null} />
+            <Thread comments={p.items} op={null} me={viewer} newIds={NO_NEW} showStory onPosted={null} itemId={null} />
           </Fragment>
         ))
       )}

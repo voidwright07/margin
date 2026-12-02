@@ -888,6 +888,17 @@ html.mg-on body > center {
   color: var(--muted);
   font-size: 14px;
 }
+.mg-heading a {
+  color: var(--ink) !important;
+  text-decoration: underline;
+  text-decoration-color: var(--rule-strong);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
+}
+.mg-heading a:hover {
+  color: var(--accent-ink) !important;
+  text-decoration-color: currentColor;
+}
 .mg-from-head {
   display: flex;
   justify-content: space-between;
@@ -895,6 +906,7 @@ html.mg-on body > center {
 }
 .mg-from-head a {
   color: var(--muted) !important;
+  text-decoration: none;
 }
 .mg-from-head a:hover {
   color: var(--accent-ink) !important;
@@ -904,6 +916,9 @@ html.mg-on body > center {
   font-size: 22px;
   font-weight: 650;
   letter-spacing: -0.015em;
+}
+.mg-pagehead .mg-heading {
+  margin: -6px 0 12px;
 }
 
 /* past: day navigation */
@@ -1138,18 +1153,28 @@ html.mg-on body > center {
   font-weight: 600;
   color: var(--ink);
 }
+.mg-user.is-me {
+  color: var(--me-ink) !important;
+}
 .mg-user.is-op {
   color: var(--accent-ink) !important;
 }
-.mg-op {
+.mg-op,
+.mg-me {
   padding: 0 5px;
   border-radius: 4px;
-  background: var(--accent-soft);
-  color: var(--accent-ink);
   font-size: 10.5px;
   font-weight: 700;
   line-height: 1.6;
   margin-left: -4px;
+}
+.mg-op {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+.mg-me {
+  background: var(--me-soft);
+  color: var(--me-ink);
 }
 .mg-c-age {
   color: var(--faint) !important;

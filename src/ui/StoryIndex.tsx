@@ -1,12 +1,13 @@
 import { Fragment, type ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
 import type { FeedPage } from '../feed/feed';
+import { headingText } from '../hn/meta';
 import type { Page, Story } from '../hn/types';
 import { DEFAULT_QUERY, toUrl } from '../search/query';
 import { newCommentCount, storyBookmark } from '../store/ops';
 import type { HistoryEntry, TableColumn } from '../store/schema';
 import { useStore } from '../store/store';
-import { BookmarkButton, plural, profileTabFor, ProfileTabs, UserLink } from './common';
+import { BookmarkButton, PageHeading, plural, profileTabFor, ProfileTabs, UserLink } from './common';
 import { FeedTail, PageMark, PageRow } from './Feed';
 import { FrontDayNav } from './FrontDayNav';
 import { IconComment, IconUp } from './icons';
@@ -297,8 +298,8 @@ export function StoryIndex({ page }: { page: StoriesPage }) {
           <ProfileTabs id={profile.id} active={profile.active} />
         </div>
       )}
-      {page.meta.section === 'front' && <FrontDayNav meta={page.meta} heading={page.heading} />}
-      {page.meta.section !== 'front' && page.heading && <p class="mg-heading">{page.heading}</p>}
+      {page.meta.section === 'front' && <FrontDayNav meta={page.meta} heading={headingText(page.heading)} />}
+      {page.meta.section !== 'front' && page.heading && <PageHeading parts={page.heading} newTab={newTab} />}
       {fromSite && (
         <p class="mg-heading mg-from-head">
           <span>Stories from {fromSite}</span>

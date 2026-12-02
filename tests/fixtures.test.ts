@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { parseHTML } from 'linkedom';
 import { describe, expect, it } from 'vitest';
 import { parseDeleteForm, parseEditForm } from '../src/hn/item';
+import { headingText } from '../src/hn/meta';
 import { parsePage } from '../src/hn/registry';
 import type { Comment, Page, PageKind, Story } from '../src/hn/types';
 
@@ -82,7 +83,8 @@ const CASES: Case[] = [
     check: (page) => {
       storyPage({ count: 30, more: 'front?day=2026-11-01&p=2', first: { id: 50326821, rank: 1, score: 1869, by: 'roansh', comments: 308 } })(page);
       const p = as(page, 'stories');
-      expect(p.heading).toBe('Stories from November 1, 2026');
+      expect(p.heading).toEqual([{ text: 'Stories from November 1, 2026' }]);
+      expect(headingText(p.heading)).toBe('Stories from November 1, 2026');
       expect(p.stories[0]!.title.startsWith('Show HN: HackerBooks')).toBe(true);
       expect(p.meta.section).toBe('front');
     },
@@ -93,18 +95,43 @@ const CASES: Case[] = [
   },
   {
     file: 'show.html', path: 'show', kind: 'stories',
-    check: storyPage({ count: 30, more: 'show?p=2', first: { id: 50443812, score: 92, by: 'paulirish', comments: 31 } }),
+    check: (page) => {
+      storyPage({ count: 30, more: 'show?p=2', first: { id: 50443812, score: 92, by: 'paulirish', comments: 31 } })(page);
+      const p = as(page, 'stories');
+      expect(p.heading).toEqual([
+        { text: 'Please read the Show HN ' },
+        { text: 'rules', href: 'showhn.html' },
+        { text: ' and ' },
+        { text: 'tips', href: 'item?id=22336638' },
+        { text: ' before posting. You can browse the newest Show HNs ' },
+        { text: 'here', href: 'shownew' },
+        { text: '.' },
+      ]);
+    },
   },
   {
     file: 'jobs.html', path: 'jobs', kind: 'stories',
     check: (page) => {
       storyPage({ count: 30, more: 'jobs?next=49708774&n=31', first: { id: 50428266, score: null, by: null, comments: null, site: 'ycombinator.com' } })(page);
-      expect(as(page, 'stories').stories.every((s) => s.score === null && s.comments === null)).toBe(true);
+      const p = as(page, 'stories');
+      expect(p.stories.every((s) => s.score === null && s.comments === null)).toBe(true);
+      expect(p.heading).toEqual([
+        { text: 'These are jobs at YC startups. See more at ' },
+        { text: 'ycombinator.com/jobs', href: 'https://www.ycombinator.com/jobs' },
+        { text: '.' },
+      ]);
     },
   },
   {
     file: 'best.html', path: 'best', kind: 'stories',
-    check: storyPage({ count: 30, more: 'best?p=2', first: { id: 50424581, title: 'Foldable Flight: The Best Paper Airplanes', score: 1170, by: 'vismit2000', comments: 167 } }),
+    check: (page) => {
+      storyPage({ count: 30, more: 'best?p=2', first: { id: 50424581, title: 'Foldable Flight: The Best Paper Airplanes', score: 1170, by: 'vismit2000', comments: 167 } })(page);
+      expect(as(page, 'stories').heading).toEqual([
+        { text: 'Most-upvoted stories of the last 48 hours. You can change the number of hours like this: ' },
+        { text: 'best?h=24', href: 'best?h=24' },
+        { text: '.' },
+      ]);
+    },
   },
   {
     file: 'active.html', path: 'active', kind: 'stories',
@@ -125,11 +152,17 @@ const CASES: Case[] = [
   },
   {
     file: 'favorites.html', path: 'favorites?id=simonw', kind: 'stories',
-    check: storyPage({ count: 30, more: 'favorites?id=simonw&next=22657447&n=31&time=1.58492450254885e9', first: { id: 49535752, title: 'A note on subscription prices from LWN', score: 733, by: 'rwky', comments: 151 } }),
+    check: (page) => {
+      storyPage({ count: 30, more: 'favorites?id=simonw&next=22657447&n=31&time=1.58492450254885e9', first: { id: 49535752, title: 'A note on subscription prices from LWN', score: 733, by: 'rwky', comments: 151 } })(page);
+      expect(as(page, 'stories').heading).toBeNull();
+    },
   },
   {
     file: 'favorites-comments.html', path: 'favorites?id=simonw&comments=t', kind: 'comments',
-    check: commentPage({ count: 3, more: null, maxDepth: 0, first: { id: 34223538, by: 'saila', depth: 0, parentId: 34207974, story: { id: 34207974, title: 'Understanding the N + 1 queries problem' } } }),
+    check: (page) => {
+      commentPage({ count: 3, more: null, maxDepth: 0, first: { id: 34223538, by: 'saila', depth: 0, parentId: 34207974, story: { id: 34207974, title: 'Understanding the N + 1 queries problem' } } })(page);
+      expect(as(page, 'comments').heading).toBeNull();
+    },
   },
   {
     file: 'threads.html', path: 'threads?id=dang', kind: 'comments',
@@ -156,7 +189,14 @@ const CASES: Case[] = [
   },
   {
     file: 'bestcomments.html', path: 'bestcomments', kind: 'comments',
-    check: commentPage({ count: 30, more: 'bestcomments?p=2', maxDepth: 0, first: { id: 50430261, by: 'skeledrew', parentId: 50429068, story: { id: 50429068, title: 'Claude Fable 5.2 and Mythos 5.2' } } }),
+    check: (page) => {
+      commentPage({ count: 30, more: 'bestcomments?p=2', maxDepth: 0, first: { id: 50430261, by: 'skeledrew', parentId: 50429068, story: { id: 50429068, title: 'Claude Fable 5.2 and Mythos 5.2' } } })(page);
+      expect(as(page, 'comments').heading).toEqual([
+        { text: 'Most-upvoted comments of the last 48 hours. You can change the number of hours like this: ' },
+        { text: 'bestcomments?h=24', href: 'bestcomments?h=24' },
+        { text: '.' },
+      ]);
+    },
   },
   {
     file: 'item.html', path: 'item?id=50442736', kind: 'item',
